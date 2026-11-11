@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import config from './environment.js';
+
 /**
  * MySQL Connection Pool
  * Manages reusable database connections using native async/await promises
@@ -13,6 +14,21 @@ const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 0,
   timezone: '+00:00',
 });
+
+/**
+ * Pings database to test connection
+ */
+export const testConnection = async () => {
+  const connection = await pool.getConnection();
+  try {
+    await connection.ping();
+  } finally {
+    connection.release();
+  }
+};
+
 export default pool;

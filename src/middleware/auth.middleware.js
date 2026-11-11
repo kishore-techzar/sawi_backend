@@ -1,0 +1,51 @@
+import jwt from 'jsonwebtoken';
+import config from '../config/environment.js';
+import { AppError } from '../utils/AppError.js';
+import { findAdminById } from '../models/admin.model.js';
+
+/**
+ * Middleware to authenticate Admin users using Bearer JWT tokens.
+ * Decodes the token, fetches the admin, and attaches role and permission list to `req.admin`.
+ */
+export const authenticateAdmin = async (req, res, next) => {
+    try {
+        const authHeader = req.headers.authorization;
+
+        if (!authHeader || !authHeader.startsWith('Bearer ')) {
+            throw new AppError(401, 'UNAUTHORIZED', 'Access token is required. Format: Bearer <token>');
+        }
+
+        const token = authHeader.split(' ')[1]?.trim();
+        if (!token) {
+            throw new AppError(401, 'UNAUTHORIZED', 'Access token is missing');
+        }
+
+        let decoded;
+        try {
+            decoded = jwt.verify(token, config.jwt.accessSecret);
+        } catch (err) {
+            if (err.name === 'TokenExpiredError') {
+                throw new AppError(401, 'TOKEN_EXPIRED', 'Token has expired, please log in again');
+            }
+            throw new AppError(401, 'INVALID_TOKEN', 'Invalid authentication token');
+        }
+
+        if (!decoded || !decoded.id) {
+            throw new AppError(401, 'INVALID_TOKEN', 'Malformed authentication token payload');
+        }
+
+        const admin = await findAdminById(decoded.id);
+        if (!admin) {
+            throw new AppError(401, 'UNAUTHORIZED', 'Admin account associated with this token no longer exists');
+        }
+
+        if (!admin.is_active) {
+            throw new AppError(403, 'ACCOUNT_INACTIVE', 'Your admin account has been deactivated');
+        }
+
+        req.admin = admin;
+        next();
+    } catch (error) {
+        next(error);
+    }
+};

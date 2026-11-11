@@ -7,7 +7,6 @@ import pool from '../config/database.js';
  */
 export const getHealth = async (req, res, next) => {
   try {
-    // Ping the database to verify active connection
     await pool.query('SELECT 1');
 
     const healthData = {
@@ -18,7 +17,6 @@ export const getHealth = async (req, res, next) => {
 
     return sendSuccess(res, healthData, 'SAWI Backend API is healthy', 200);
   } catch (error) {
-    // If DB fails, pass error to our centralized errorHandler
     next(error);
   }
 };

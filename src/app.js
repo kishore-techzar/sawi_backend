@@ -2,41 +2,47 @@ import express from 'express';
 import cors from 'cors';
 import config from './config/environment.js';
 import healthRoutes from './routes/health.routes.js';
+import adminAuthRoutes from './routes/admin.auth.routes.js';
+import roleRoutes from './routes/role.routes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { AppError } from './utils/AppError.js';
 
 const app = express();
 
-// 1. CORS Middleware
+// 1. CORS Configuration
 app.use(
   cors({
     origin: config.adminPanelUrl,
+    credentials: true,
   })
 );
 
-// 2. Body Parser Middlewares with 1mb limit
+// 2. Body Parser Middlewares
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
-// 3. System & Monitoring Routes
+// 3. Health & System Routes
 app.use('/api', healthRoutes);
 
-// 4. API v1 Router Mount Point (Ready for business routes)
+// 4. API v1 Router Mount Point
 const v1Router = express.Router();
+
+// Admin Authentication & Account Routes
+v1Router.use('/admin/auth', adminAuthRoutes);
+v1Router.use('/admin', adminAuthRoutes);
+v1Router.use('/admins', adminAuthRoutes);
+
+// RBAC Role & Permission Routes
+v1Router.use('/roles', roleRoutes);
+
 app.use('/api/v1', v1Router);
 
-// 5. Fallback 404 Handler for Unknown Routes (Passes AppError to centralized errorHandler)
+// 5. 404 Route Catch-All
 app.use((req, res, next) => {
-  next(
-    new AppError(
-      404,
-      'NOT_FOUND',
-      `Cannot ${req.method} ${req.originalUrl}`
-    )
-  );
+  next(new AppError(404, 'NOT_FOUND', `Cannot ${req.method} ${req.originalUrl}`));
 });
 
-// 6. Global Centralized Error Handler (MUST BE LAST)
+// 6. Centralized Error Handler
 app.use(errorHandler);
 
 export default app;
