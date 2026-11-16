@@ -49,3 +49,38 @@ export const authenticateAdmin = async (req, res, next) => {
         next(error);
     }
 };
+
+/**
+ * Middleware for optional admin authentication.
+ * If a valid Bearer token is provided, attaches `req.admin`.
+ * If no token is provided or token is invalid, continues as guest/public without error.
+ */
+export const optionalAuthenticateAdmin = async (req, res, next) => {
+    try {
+        const authHeader = req.headers.authorization;
+        if (!authHeader || !authHeader.startsWith('Bearer ')) {
+            return next();
+        }
+
+        const token = authHeader.split(' ')[1]?.trim();
+        if (!token) {
+            return next();
+        }
+
+        try {
+            const decoded = jwt.verify(token, config.jwt.accessSecret);
+            if (decoded && decoded.id) {
+                const admin = await findAdminById(decoded.id);
+                if (admin && admin.is_active) {
+                    req.admin = admin;
+                }
+            }
+        } catch {
+            // Silently continue for optional authentication if token is expired/invalid
+        }
+
+        next();
+    } catch (error) {
+        next(error);
+    }
+};

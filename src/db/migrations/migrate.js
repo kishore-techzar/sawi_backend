@@ -58,9 +58,49 @@ const handleLegacyAdminsTable = async () => {
 /**
  * Executes all .sql migration files in numerical/alphabetical order
  */
+// export const runMigrations = async () => {
+//   await ensureDatabaseExists();
+//   await handleLegacyAdminsTable();
+
+//   const migrationFiles = fs
+//     .readdirSync(__dirname)
+//     .filter((file) => file.endsWith('.sql'))
+//     .sort();
+
+//   for (const file of migrationFiles) {
+//     const filePath = path.join(__dirname, file);
+//     const sqlContent = fs.readFileSync(filePath, 'utf-8');
+
+//     // Remove SQL single-line comments and split by semicolon
+//     const statements = sqlContent
+//       .split('\n')
+//       .filter((line) => !line.trim().startsWith('--'))
+//       .join('\n')
+//       .split(';')
+//       .map((stmt) => stmt.trim())
+//       .filter((stmt) => stmt.length > 0);
+
+//     for (const statement of statements) {
+//       await pool.query(statement);
+//     }
+
+//     console.log(`[Migration] Executed: ${file}`);
+//   }
+// };
+
+
 export const runMigrations = async () => {
   await ensureDatabaseExists();
   await handleLegacyAdminsTable();
+
+  // Create migration tracking table
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS migrations (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      migration_name VARCHAR(255) NOT NULL UNIQUE,
+      executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
 
   const migrationFiles = fs
     .readdirSync(__dirname)
@@ -68,10 +108,20 @@ export const runMigrations = async () => {
     .sort();
 
   for (const file of migrationFiles) {
+    // Check whether migration already executed
+    const [existing] = await pool.query(
+      'SELECT id FROM migrations WHERE migration_name = ?',
+      [file]
+    );
+
+    if (existing.length > 0) {
+      console.log(`[Migration] Skipped: ${file} (already executed)`);
+      continue;
+    }
+
     const filePath = path.join(__dirname, file);
     const sqlContent = fs.readFileSync(filePath, 'utf-8');
 
-    // Remove SQL single-line comments and split by semicolon
     const statements = sqlContent
       .split('\n')
       .filter((line) => !line.trim().startsWith('--'))
@@ -80,9 +130,31 @@ export const runMigrations = async () => {
       .map((stmt) => stmt.trim())
       .filter((stmt) => stmt.length > 0);
 
+    // Execute migration statements
     for (const statement of statements) {
-      await pool.query(statement);
+      try {
+        await pool.query(statement);
+      } catch (stmtError) {
+        // Tolerant of idempotent column/key/constraint additions if already present
+        const isDuplicateError =
+          stmtError.errno === 1060 || // ER_DUP_FIELDNAME: Duplicate column name
+          stmtError.errno === 1061 || // ER_DUP_KEYNAME: Duplicate key name
+          stmtError.errno === 1826 || // ER_FK_DUP_NAME: Duplicate foreign key constraint name
+          stmtError.errno === 1050;   // ER_TABLE_EXISTS_ERROR: Table already exists
+
+        if (isDuplicateError) {
+          console.warn(`[Migration] Note in ${file}: ${stmtError.sqlMessage} (skipping redundant statement)`);
+        } else {
+          throw stmtError;
+        }
+      }
     }
+
+    // Record migration only after all statements succeed
+    await pool.query(
+      'INSERT INTO migrations (migration_name) VALUES (?)',
+      [file]
+    );
 
     console.log(`[Migration] Executed: ${file}`);
   }

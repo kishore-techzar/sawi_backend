@@ -4,6 +4,7 @@ import config from './config/environment.js';
 import healthRoutes from './routes/health.routes.js';
 import adminAuthRoutes from './routes/admin.auth.routes.js';
 import roleRoutes from './routes/role.routes.js';
+import categoryRoutes from './routes/category.routes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { AppError } from './utils/AppError.js';
 
@@ -34,6 +35,9 @@ v1Router.use('/admins', adminAuthRoutes);
 
 // RBAC Role & Permission Routes
 v1Router.use('/roles', roleRoutes);
+
+// Marketplace Category & Subcategory Routes
+v1Router.use('/categories', categoryRoutes);
 
 app.use('/api/v1', v1Router);
 

@@ -17,9 +17,25 @@ export const validate = (schema) => async (req, res, next) => {
     });
 
     // Reassign sanitized, parsed, and coerced values to Express request
+    // Note: In Express 5, req.query is a getter-only property on the prototype,
+    // so we use Object.defineProperty to override it cleanly on the request instance.
     if (parsed.body !== undefined) req.body = parsed.body;
-    if (parsed.query !== undefined) req.query = parsed.query;
-    if (parsed.params !== undefined) req.params = parsed.params;
+    if (parsed.query !== undefined) {
+      Object.defineProperty(req, 'query', {
+        value: parsed.query,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+    if (parsed.params !== undefined) {
+      Object.defineProperty(req, 'params', {
+        value: parsed.params,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
 
     next();
   } catch (error) {
