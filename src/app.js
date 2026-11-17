@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import path from 'path';
 import config from './config/environment.js';
 import healthRoutes from './routes/health.routes.js';
 import adminAuthRoutes from './routes/admin.auth.routes.js';
@@ -33,6 +34,9 @@ v1Router.use('/roles', roleRoutes);
 v1Router.use('/categories', categoryRoutes);
 
 app.use('/api/v1', v1Router);
+
+// for uploading image
+app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
 app.use((req, res, next) => {
     next(new AppError(404, 'NOT_FOUND', `Cannot ${req.method} ${req.originalUrl}`));

@@ -13,6 +13,10 @@ import {
 import { authenticateAdmin, optionalAuthenticateAdmin } from '../middleware/auth.middleware.js';
 import { requirePermission } from '../middleware/requirePermission.js';
 import { validate } from '../middleware/validate.js';
+import { uploadCategoryImg } from '../middleware/upload.middleware.js';
+// import { optimizeCategoryThumbnail } from '../middleware/optimize.middleware.js';
+import { optimizeImage } from '../middleware/optimize.middleware.js';
+import { uploadCategoryThumbnail } from '../controllers/category.controller.js';
 import {
     categoryParamSchema, categoryQuerySchema, createCategorySchema, updateCategorySchema, toggleCategoryStatusSchema,
     hideCategorySchema,
@@ -23,7 +27,6 @@ const router = express.Router();
 /**
  * @route   GET /api/v1/categories/user
  * @desc    Fetch categories and nested subcategories for marketplace mobile app
- * @access  Public
  */
 router.get('/user', getUserCategories);
 router.get('/mobile', getUserCategories);
@@ -61,7 +64,6 @@ router.patch('/:id/status', authenticateAdmin, requirePermission('category.updat
 /**
  * @route   PATCH /api/v1/categories/:id/hide
  * @route   POST /api/v1/categories/:id/hide
- * @desc    Hide or unhide a category / subcategory (matching 'Hide Category' in UI)
  */
 router.patch('/:id/hide', authenticateAdmin, requirePermission('category.update'), validate(hideCategorySchema), hideCategory);
 router.post('/:id/hide', authenticateAdmin, requirePermission('category.update'), validate(hideCategorySchema), hideCategory);
@@ -69,15 +71,28 @@ router.post('/:id/hide', authenticateAdmin, requirePermission('category.update')
 /**
  * @route   PATCH /api/v1/categories/:id/unhide
  * @desc    Explicitly unhide a category / subcategory
- * @access  Private (Permission: category.update)
  */
 router.patch('/:id/unhide', authenticateAdmin, requirePermission('category.update'), validate(categoryParamSchema), unhideCategory);
 
 /**
  * @route   DELETE /api/v1/categories/:id
  * @desc    Delete category and cascade delete its subcategories
- * @access  Private (Permission: category.delete)
  */
 router.delete('/:id', authenticateAdmin, requirePermission('category.delete'), validate(categoryParamSchema), deleteCategory);
+
+/**
+ * @route   POST /api/v1/categories/upload-image
+ * @desc    Upload category or subcategory thumbnail image
+ */
+
+// router.post('/upload-image', authenticateAdmin, requirePermission('category.create'), uploadCategoryImg, optimizeCategoryThumbnail, uploadCategoryThumbnail);
+router.post(
+    '/upload-image',
+    authenticateAdmin,
+    requirePermission('category.create'),
+    uploadCategoryImg,
+    optimizeImage('categories'), // <-- Dynamic folder name & handles both single/multiple automatically!
+    uploadCategoryThumbnail
+);
 
 export default router;

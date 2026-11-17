@@ -134,12 +134,7 @@ export const hideCategory = async (req, res, next) => {
         const updated = await hideCategoryService(id, shouldHide, adminId);
         const actionLabel = updated.is_hidden || updated.status === 'inactive' ? 'hidden' : 'visible';
 
-        return sendSuccess(
-            res,
-            updated,
-            `Category '${updated.name_en}' is now ${actionLabel}`,
-            200
-        );
+        return sendSuccess(res, updated, `Category '${updated.name_en}' is now ${actionLabel}`, 200);
     } catch (error) {
         next(error);
     }
@@ -155,12 +150,7 @@ export const unhideCategory = async (req, res, next) => {
         const adminId = req.admin?.id || null;
         const updated = await hideCategoryService(id, false, adminId);
 
-        return sendSuccess(
-            res,
-            updated,
-            `Category '${updated.name_en}' is now visible`,
-            200
-        );
+        return sendSuccess(res, updated, `Category '${updated.name_en}' is now visible`, 200);
     } catch (error) {
         next(error);
     }
@@ -179,6 +169,8 @@ export const deleteCategory = async (req, res, next) => {
         next(error);
     }
 };
+
+// ******************* testing user & mobile api for showing active categories **************************
 
 /**
  * Controller: User App Category Hierarchy Flow
@@ -203,3 +195,46 @@ export const getUserCategories = async (req, res, next) => {
         next(error);
     }
 };
+
+/**
+ * Controller: Upload Category Image
+ * POST /api/v1/categories/upload-image Single image upload
+ */
+export const uploadCategoryThumbnail = async (req, res, next) => {
+    try {
+        if (!req.file) {
+            throw new AppError(400, 'NO_FILE_PROVIDED', 'Please upload an image file');
+        }
+
+        return sendSuccess(
+            res,
+            { image_url: req.file.imageUrl },
+            'Category image optimized and uploaded successfully',
+            201
+        );
+    } catch (error) {
+        next(error);
+    }
+};
+
+// multiple image upload
+// export const uploadCategoryThumbnail = async (req, res, next) => {
+//     try {
+//         // req.files is an array when using multer.array()
+//         const uploadedFile = req.files?.[0]; // Get the first image if multiple were uploaded
+//         console.log("Images", req.files);
+
+//         if (!uploadedFile) {
+//             throw new AppError(400, 'NO_FILE_PROVIDED', 'Please upload an image file');
+//         }
+
+//         return sendSuccess(
+//             res,
+//             { image_url: uploadedFile.imageUrl }, // Attached by optimize middleware
+//             'Category image optimized and uploaded successfully',
+//             201
+//         );
+//     } catch (error) {
+//         next(error);
+//     }
+// };

@@ -26,7 +26,6 @@ const CATEGORY_DICTIONARY = {
 export const translateToArabic = async (text) => {
     if (!text || typeof text !== 'string') return '';
     const trimmed = text.trim();
-    console.log("trimmed", trimmed);
     if (!trimmed) return '';
 
     const normalized = trimmed.toLowerCase();
@@ -35,7 +34,7 @@ export const translateToArabic = async (text) => {
         return CATEGORY_DICTIONARY[normalized];
     }
 
-    // 2. Fetch dynamically using the package
+    // Fetch dynamically using the package
     try {
         const res = await translate(trimmed, { to: 'ar' });
         if (res && res.text) {

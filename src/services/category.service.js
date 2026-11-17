@@ -120,6 +120,7 @@ export const createNewCategory = async (categoryData, adminId = null) => {
         created_by: adminId || null,
         updated_by: adminId || null,
     });
+
     return await findCategoryById(newId);
 };
 
