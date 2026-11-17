@@ -68,9 +68,12 @@ export const createCategorySchema = z.object({
             .positive('Parent category ID must be a positive number')
             .nullable()
             .optional(),
-        description_en: z.string().trim().max(1000).optional().or(z.literal('')).nullable(),
-        description_ar: z.string().trim().max(1000).optional().or(z.literal('')).nullable(),
-        image_url: z.string().trim().max(500).optional().or(z.literal('')).nullable(),
+        // image_url: z.string({}).trim().max(500).optional().or(z.literal('')).nullable(),
+        image_url: z
+            .string({ required_error: 'Image URL is required' })
+            .trim()
+            .min(1, 'Image URL cannot be empty')
+            .max(500, 'Image URL must not exceed 500 characters'),
         status: z.enum(['active', 'inactive']).optional().default('active'),
         display_order: z.coerce.number().int().min(0).optional().default(1),
     }),
@@ -94,8 +97,6 @@ export const updateCategorySchema = z.object({
                 .positive('Parent category ID must be a positive number')
                 .nullable()
                 .optional(),
-            description_en: z.string().trim().max(1000).optional().or(z.literal('')).nullable(),
-            description_ar: z.string().trim().max(1000).optional().or(z.literal('')).nullable(),
             image_url: z.string().trim().max(500).optional().or(z.literal('')).nullable(),
             status: z.enum(['active', 'inactive']).optional(),
             display_order: z.coerce.number().int().min(0).optional(),

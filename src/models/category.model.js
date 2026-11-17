@@ -75,8 +75,6 @@ export const getAllCategories = async ({
       c.name_en,
       c.name_ar,
       c.slug,
-      c.description_en,
-      c.description_ar,
       c.image_url,
       c.status,
       c.is_hidden,
@@ -150,8 +148,6 @@ export const findCategoryById = async (id) => {
       name_en,
       name_ar,
       slug,
-      description_en,
-      description_ar,
       image_url,
       status,
       display_order,
@@ -216,8 +212,6 @@ export const findDuplicateCategory = async (nameEn, nameAr = null, parentId = nu
     conditions.push(`(${nameConditions.join(' OR ')})`);
 
     // Hierarchy level scope:
-    // Root categories are checked against root categories (parent_id IS NULL)
-    // Subcategories are checked against sibling subcategories of the SAME parent
     if (parentId === null || parentId === undefined) {
         conditions.push('c.parent_id IS NULL');
     } else {
@@ -251,8 +245,6 @@ export const createCategory = async ({
     name_en,
     name_ar,
     slug,
-    description_en = null,
-    description_ar = null,
     image_url = null,
     status = 'active',
     is_hidden = 0,
@@ -270,8 +262,6 @@ export const createCategory = async ({
             name_en,
             name_ar,
             slug,
-            description_en,
-            description_ar,
             image_url,
             status,
             is_hidden,
@@ -279,14 +269,12 @@ export const createCategory = async ({
             created_by,
             updated_by
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
             parent_id || null,
             name_en,
             name_ar,
             slug,
-            description_en || null,
-            description_ar || null,
             image_url || null,
             finalStatus,
             hiddenVal,
@@ -311,8 +299,6 @@ export const updateCategory = async (id, updateData) => {
         'name_en',
         'name_ar',
         'slug',
-        'description_en',
-        'description_ar',
         'image_url',
         'status',
         'is_hidden',
@@ -322,13 +308,6 @@ export const updateCategory = async (id, updateData) => {
 
     const setClauses = [];
     const params = [];
-
-    // Keep status and is_hidden aligned if either is provided
-    // if (updateData.status !== undefined && updateData.is_hidden === undefined) {
-    //     updateData.is_hidden = updateData.status === 'inactive' ? 1 : 0;
-    // } else if (updateData.is_hidden !== undefined && updateData.status === undefined) {
-    //     updateData.status = updateData.is_hidden ? 'inactive' : 'active';
-    // }
 
     for (const field of allowedFields) {
         if (updateData[field] !== undefined) {
@@ -410,8 +389,6 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
       c.name_en,
       c.name_ar,
       c.slug,
-      c.description_en,
-      c.description_ar,
       c.image_url,
       c.status,
       c.is_hidden,
@@ -442,8 +419,6 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
       s.name_en,
       s.name_ar,
       s.slug,
-      s.description_en,
-      s.description_ar,
       s.image_url,
       s.status,
       s.is_hidden,
@@ -467,7 +442,6 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
             name_ar: sub.name_ar,
             name: lang === 'ar' ? sub.name_ar : sub.name_en,
             slug: sub.slug,
-            description: lang === 'ar' ? (sub.description_ar || sub.description_en) : (sub.description_en || sub.description_ar),
             image_url: sub.image_url,
         });
     }
@@ -478,7 +452,6 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
         name_ar: parent.name_ar,
         name: lang === 'ar' ? parent.name_ar : parent.name_en,
         slug: parent.slug,
-        description: lang === 'ar' ? (parent.description_ar || parent.description_en) : (parent.description_en || parent.description_ar),
         image_url: parent.image_url,
         listings_count: parent.listings_count,
         subcategories_count: parent.subcategories_count,

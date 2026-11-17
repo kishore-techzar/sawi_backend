@@ -57,15 +57,8 @@ export const createCategory = async (req, res, next) => {
     try {
         const adminId = req.admin?.id || null;
         const created = await createNewCategory(req.body, adminId);
-
         const itemType = created.parent_id ? 'Subcategory' : 'Category';
-
-        return sendSuccess(
-            res,
-            created,
-            `${itemType} '${created.name_en}' created successfully`,
-            201
-        );
+        return sendSuccess(res, created, `${itemType} '${created.name_en}' created successfully`, 201);
     } catch (error) {
         next(error);
     }

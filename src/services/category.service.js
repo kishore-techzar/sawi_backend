@@ -36,7 +36,7 @@ export const getCategoryDetails = async (id) => {
 
 // create new category
 export const createNewCategory = async (categoryData, adminId = null) => {
-    let { name_en, name_ar, slug, parent_id, description_en, description_ar, image_url, status = 'active', display_order = 1, } = categoryData;
+    let { name_en, name_ar, slug, parent_id, image_url, status = 'active', display_order = 1, } = categoryData;
     const cleanParentId = parent_id ? Number(parent_id) : null;
 
     if (cleanParentId) {
@@ -69,10 +69,6 @@ export const createNewCategory = async (categoryData, adminId = null) => {
         name_ar = await translateToArabic(name_en);
     } else {
         name_ar = name_ar.trim();
-    }
-
-    if (description_en && description_en.trim() && (!description_ar || !description_ar.trim())) {
-        description_ar = await translateToArabic(description_en);
     }
 
     if (cleanParentId) {
@@ -117,8 +113,6 @@ export const createNewCategory = async (categoryData, adminId = null) => {
         name_ar,
         slug: categorySlug,
         parent_id: parent_id ? Number(parent_id) : null,
-        description_en: description_en && description_en.trim() ? description_en.trim() : null,
-        description_ar: description_ar && description_ar.trim() ? description_ar.trim() : null,
         image_url: image_url && image_url.trim() ? image_url.trim() : null,
         status: finalStatus,
         is_hidden: finalStatus === 'inactive' ? 1 : 0,
@@ -126,7 +120,6 @@ export const createNewCategory = async (categoryData, adminId = null) => {
         created_by: adminId || null,
         updated_by: adminId || null,
     });
-
     return await findCategoryById(newId);
 };
 
@@ -147,7 +140,7 @@ export const updateExistingCategory = async (id, updateData, adminId = null) => 
         throw new AppError(409, 'DUPLICATE_CATEGORY', `Another category with the name '${targetNameEn}' already exists at this hierarchy level.`);
     }
 
-    // 1. If updating parent_id, prevent setting self as parent or invalid parent
+    // Parent validation checks...
     if (updateData.parent_id !== undefined && updateData.parent_id !== null) {
         if (Number(updateData.parent_id) === Number(id)) {
             throw new AppError(400, 'INVALID_PARENT', 'A category cannot be its own parent');
@@ -162,7 +155,6 @@ export const updateExistingCategory = async (id, updateData, adminId = null) => 
             throw new AppError(400, 'INVALID_PARENT', 'Target parent is already a subcategory');
         }
 
-        // Check if the new target parent is hidden or inactive
         if (parent.is_hidden === 1 || parent.status === 'inactive') {
             throw new AppError(
                 400,
@@ -172,19 +164,31 @@ export const updateExistingCategory = async (id, updateData, adminId = null) => 
         }
     }
 
-    if (updateData.name_en && (updateData.name_ar === '' || updateData.name_ar === null)) {
+    if (updateData.name_en && (updateData.name_ar === '' || updateData.name_ar === null || updateData.name_ar === undefined)) {
         updateData.name_ar = await translateToArabic(updateData.name_en);
     }
 
-    if (updateData.slug && updateData.slug.trim()) {
+    const oldGeneratedSlug = slugify(existingCategory.name_en);
+    const hasNameChanged = updateData.name_en && updateData.name_en !== existingCategory.name_en;
+
+    // If name changed, and the frontend either didn't send a slug, or just echoed back the old slug/old generated slug
+    if (hasNameChanged && (!updateData.slug || updateData.slug === existingCategory.slug || updateData.slug === oldGeneratedSlug)) {
+        let generatedSlug = slugify(updateData.name_en);
+        const slugClash = await findCategoryBySlug(generatedSlug, id);
+        if (slugClash) {
+            generatedSlug = `${generatedSlug}-${Date.now().toString().slice(-4)}`;
+        }
+        updateData.slug = generatedSlug;
+    } else if (updateData.slug !== undefined && updateData.slug.trim()) {
+        // If the admin typed a brand new custom slug explicitly
         const cleanSlug = slugify(updateData.slug);
         const slugClash = await findCategoryBySlug(cleanSlug, id);
         if (slugClash) {
             throw new AppError(409, 'SLUG_CONFLICT', `Category slug '${cleanSlug}' is already in use by another category`);
         }
         updateData.slug = cleanSlug;
-    } else if (updateData.name_en && (updateData.slug === '' || !existingCategory.slug)) {
-        updateData.slug = slugify(updateData.name_en);
+    } else {
+        delete updateData.slug;
     }
 
     await updateCategoryModel(id, { ...updateData, updated_by: adminId || null });
