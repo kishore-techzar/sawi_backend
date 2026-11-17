@@ -1,8 +1,5 @@
 import { z } from 'zod';
 
-/**
- * Schema for Category ID route parameter
- */
 export const categoryParamSchema = z.object({
     params: z.object({
         id: z.coerce
@@ -73,7 +70,6 @@ export const createCategorySchema = z.object({
             .optional(),
         description_en: z.string().trim().max(1000).optional().or(z.literal('')).nullable(),
         description_ar: z.string().trim().max(1000).optional().or(z.literal('')).nullable(),
-        icon_url: z.string().trim().max(500).optional().or(z.literal('')).nullable(),
         image_url: z.string().trim().max(500).optional().or(z.literal('')).nullable(),
         status: z.enum(['active', 'inactive']).optional().default('active'),
         display_order: z.coerce.number().int().min(0).optional().default(1),
@@ -100,7 +96,6 @@ export const updateCategorySchema = z.object({
                 .optional(),
             description_en: z.string().trim().max(1000).optional().or(z.literal('')).nullable(),
             description_ar: z.string().trim().max(1000).optional().or(z.literal('')).nullable(),
-            icon_url: z.string().trim().max(500).optional().or(z.literal('')).nullable(),
             image_url: z.string().trim().max(500).optional().or(z.literal('')).nullable(),
             status: z.enum(['active', 'inactive']).optional(),
             display_order: z.coerce.number().int().min(0).optional(),
@@ -127,7 +122,6 @@ export const toggleCategoryStatusSchema = z.object({
 /**
  * Schema for Hide / Unhide Category API
  * Supports PATCH/POST /api/v1/categories/:id/hide
- * Body can explicitly set is_hidden, or omit for automatic toggle
  */
 export const hideCategorySchema = z.object({
     params: z.object({

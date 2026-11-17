@@ -16,7 +16,6 @@ import {
  */
 export const getCategories = async (req, res, next) => {
     try {
-        // Admin sees all/inactive/active; unauthenticated guests see active categories
         const status = req.admin ? req.query.status : 'active';
 
         const result = await listCategories({
