@@ -3,7 +3,6 @@ import { getPermissionsByRoleId } from './permission.model.js';
 
 /**
  * Retrieves all roles with their permission counts
- * @returns {Promise<Array>}
  */
 export const getAllRoles = async () => {
     const [roles] = await pool.query(`
@@ -29,7 +28,6 @@ export const getAllRoles = async () => {
 /**
  * Finds a single role by ID and includes full list of assigned permissions
  * @param {number} id
- * @returns {Promise<Object|null>}
  */
 export const findRoleById = async (id) => {
     const [rows] = await pool.query(
@@ -47,7 +45,6 @@ export const findRoleById = async (id) => {
 /**
  * Finds a role by slug
  * @param {string} slug
- * @returns {Promise<Object|null>}
  */
 export const findRoleBySlug = async (slug) => {
     const [rows] = await pool.query(
@@ -60,7 +57,6 @@ export const findRoleBySlug = async (slug) => {
 /**
  * Creates a new role and optionally associates permissions
  * @param {Object} roleData
- * @returns {Promise<number>} Inserted role ID
  */
 export const createRole = async ({ name, slug, description, permissionIds = [] }) => {
     const connection = await pool.getConnection();
@@ -95,7 +91,6 @@ export const createRole = async ({ name, slug, description, permissionIds = [] }
  * Updates a role's name/description and synchronizes its permissions
  * @param {number} id
  * @param {Object} updateData
- * @returns {Promise<void>}
  */
 export const updateRole = async (id, { name, description, permissionIds }) => {
     const connection = await pool.getConnection();
@@ -119,7 +114,6 @@ export const updateRole = async (id, { name, description, permissionIds }) => {
         }
 
         if (Array.isArray(permissionIds)) {
-            // Remove old mappings and insert new ones
             await connection.query('DELETE FROM role_permissions WHERE role_id = ?', [id]);
             if (permissionIds.length > 0) {
                 const values = permissionIds.map((pId) => [id, pId]);
@@ -129,7 +123,6 @@ export const updateRole = async (id, { name, description, permissionIds }) => {
                 );
             }
         }
-
         await connection.commit();
     } catch (error) {
         await connection.rollback();
@@ -142,9 +135,7 @@ export const updateRole = async (id, { name, description, permissionIds }) => {
 /**
  * Deletes a custom role if no admins are currently assigned to it
  * @param {number} id
- * @returns {Promise<void>}
  */
 export const deleteRole = async (id) => {
     await pool.query('DELETE FROM roles WHERE id = ?', [id]);
 };
-

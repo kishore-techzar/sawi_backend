@@ -14,14 +14,11 @@ import { findRoleById } from '../models/role.model.js';
 /**
  * Get paginated list of admins
  * GET /api/v1/admin/auth/admins
- * Query is pre-validated by `validate(adminQuerySchema)`.
  */
 export const getAdmins = async (req, res, next) => {
     try {
         const { page, limit, search } = req.query;
-
         const { admins, total } = await getAllAdmins({ page, limit, search });
-
         const totalPages = Math.ceil(total / limit);
         const meta = {
             page,
@@ -41,7 +38,6 @@ export const getAdmins = async (req, res, next) => {
 /**
  * Get single admin by ID
  * GET /api/v1/admin/auth/admins/:id
- * Params are pre-validated by `validate(adminParamSchema)`.
  */
 export const getAdminById = async (req, res, next) => {
     try {
@@ -86,7 +82,6 @@ export const createAdmin = async (req, res, next) => {
             phone,
             isActive,
         });
-
         const createdAdmin = await findAdminById(newAdminId);
         return sendSuccess(res, createdAdmin, 'Admin account created successfully', 201);
     } catch (error) {
@@ -97,14 +92,12 @@ export const createAdmin = async (req, res, next) => {
 /**
  * Update an existing admin account
  * PUT /api/v1/admin/auth/admins/:id
- * Body and params are pre-validated by `validate(updateAdminSchema)`.
  */
 export const updateAdmin = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { name, email, phone, roleId, isActive, password } = req.body;
 
-        // 1. Check if admin exists
         const existing = await findAdminById(id);
         if (!existing) {
             throw new AppError(404, 'NOT_FOUND', `Admin with ID ${id} not found`);
@@ -148,13 +141,11 @@ export const updateAdmin = async (req, res, next) => {
 /**
  * Delete an admin account
  * DELETE /api/v1/admin/auth/admins/:id
- * Params are pre-validated by `validate(adminParamSchema)`.
  */
 export const deleteAdmin = async (req, res, next) => {
     try {
         const { id } = req.params;
 
-        // Prevent self-deletion
         if (req.admin && req.admin.id === id) {
             throw new AppError(400, 'BAD_REQUEST', 'You cannot delete your own admin account');
         }

@@ -2,10 +2,7 @@ import pool from '../config/database.js';
 
 /**
  * Retrieves all categories with optional search, status filtering, and subcategories counts.
- * Default query returns top-level categories (parent_id IS NULL) with subcategories count.
- *
  * @param {Object} options
- * @returns {Promise<{ categories: Array, total: number }>}
  */
 export const getAllCategories = async ({
     search,
@@ -22,17 +19,12 @@ export const getAllCategories = async ({
     const hasSearch = Boolean(search && search.trim());
 
     // 1. Parent ID Filter:
-    // - 'null' or 'root' -> top-level categories only
-    // - 'all' -> all categories and subcategories
-    // - number -> subcategories of that specific parent
-    // When searching without explicit parentId, search across ALL categories
     if (parentId === 'root' || parentId === 'null') {
         conditions.push('c.parent_id IS NULL');
     } else if (parentId && parentId !== 'all') {
         conditions.push('c.parent_id = ?');
         params.push(Number(parentId));
     } else if (!hasSearch && (parentId === undefined || parentId === null)) {
-        // Default when NOT searching: top-level categories only
         conditions.push('c.parent_id IS NULL');
     }
 
@@ -59,11 +51,7 @@ export const getAllCategories = async ({
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
     // Count total records matching criteria
-    const countQuery = `
-    SELECT COUNT(*) AS total
-    FROM categories c
-    ${whereClause}
-  `;
+    const countQuery = `SELECT COUNT(*) AS total FROM categories c ${whereClause} `;
     const [countResult] = await pool.query(countQuery, params);
     const total = countResult[0]?.total || 0;
 
@@ -87,9 +75,6 @@ export const getAllCategories = async ({
       c.name_en,
       c.name_ar,
       c.slug,
-      c.description_en,
-      c.description_ar,
-      c.icon_url,
       c.image_url,
       c.status,
       c.is_hidden,
@@ -135,8 +120,7 @@ export const getAllCategories = async ({
 
 /**
  * Finds a single category by ID and fetches its immediate subcategories
- * @param {number} id
- * @returns {Promise<Object|null>}
+ * GET /api/v1/categories/:id
  */
 export const findCategoryById = async (id) => {
     const [rows] = await pool.query(
@@ -164,9 +148,6 @@ export const findCategoryById = async (id) => {
       name_en,
       name_ar,
       slug,
-      description_en,
-      description_ar,
-      icon_url,
       image_url,
       status,
       is_hidden,
@@ -232,8 +213,6 @@ export const findDuplicateCategory = async (nameEn, nameAr = null, parentId = nu
     conditions.push(`(${nameConditions.join(' OR ')})`);
 
     // Hierarchy level scope:
-    // Root categories are checked against root categories (parent_id IS NULL)
-    // Subcategories are checked against sibling subcategories of the SAME parent
     if (parentId === null || parentId === undefined) {
         conditions.push('c.parent_id IS NULL');
     } else {
@@ -267,9 +246,6 @@ export const createCategory = async ({
     name_en,
     name_ar,
     slug,
-    description_en = null,
-    description_ar = null,
-    icon_url = null,
     image_url = null,
     status = 'active',
     is_hidden = 0,
@@ -287,9 +263,6 @@ export const createCategory = async ({
             name_en,
             name_ar,
             slug,
-            description_en,
-            description_ar,
-            icon_url,
             image_url,
             status,
             is_hidden,
@@ -297,15 +270,12 @@ export const createCategory = async ({
             created_by,
             updated_by
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
             parent_id || null,
             name_en,
             name_ar,
             slug,
-            description_en || null,
-            description_ar || null,
-            icon_url || null,
             image_url || null,
             finalStatus,
             hiddenVal,
@@ -330,9 +300,6 @@ export const updateCategory = async (id, updateData) => {
         'name_en',
         'name_ar',
         'slug',
-        'description_en',
-        'description_ar',
-        'icon_url',
         'image_url',
         'status',
         'is_hidden',
@@ -342,13 +309,6 @@ export const updateCategory = async (id, updateData) => {
 
     const setClauses = [];
     const params = [];
-
-    // Keep status and is_hidden aligned if either is provided
-    // if (updateData.status !== undefined && updateData.is_hidden === undefined) {
-    //     updateData.is_hidden = updateData.status === 'inactive' ? 1 : 0;
-    // } else if (updateData.is_hidden !== undefined && updateData.status === undefined) {
-    //     updateData.status = updateData.is_hidden ? 'inactive' : 'active';
-    // }
 
     for (const field of allowedFields) {
         if (updateData[field] !== undefined) {
@@ -430,9 +390,6 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
       c.name_en,
       c.name_ar,
       c.slug,
-      c.description_en,
-      c.description_ar,
-      c.icon_url,
       c.image_url,
       c.status,
       c.is_hidden,
@@ -463,9 +420,6 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
       s.name_en,
       s.name_ar,
       s.slug,
-      s.description_en,
-      s.description_ar,
-      s.icon_url,
       s.image_url,
       s.status,
       s.is_hidden,
@@ -489,8 +443,6 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
             name_ar: sub.name_ar,
             name: lang === 'ar' ? sub.name_ar : sub.name_en,
             slug: sub.slug,
-            description: lang === 'ar' ? (sub.description_ar || sub.description_en) : (sub.description_en || sub.description_ar),
-            icon_url: sub.icon_url,
             image_url: sub.image_url,
         });
     }
@@ -501,11 +453,14 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
         name_ar: parent.name_ar,
         name: lang === 'ar' ? parent.name_ar : parent.name_en,
         slug: parent.slug,
-        description: lang === 'ar' ? (parent.description_ar || parent.description_en) : (parent.description_en || parent.description_ar),
-        icon_url: parent.icon_url,
         image_url: parent.image_url,
         listings_count: parent.listings_count,
         subcategories_count: parent.subcategories_count,
         subcategories: subcategoryMap[parent.id] || [],
     }));
+};
+
+export const moveSubcategoryToRoot = async (id) => {
+    const [result] = await pool.query('UPDATE categories SET parent_id = NULL WHERE id = ?', [id]);
+    return result.affectedRows;
 };

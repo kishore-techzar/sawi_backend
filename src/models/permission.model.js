@@ -2,7 +2,6 @@ import pool from '../config/database.js';
 
 /**
  * Retrieves all permissions from the database
- * @returns {Promise<Array>}
  */
 export const getAllPermissions = async () => {
     const [rows] = await pool.query(
@@ -13,7 +12,6 @@ export const getAllPermissions = async () => {
 
 /**
  * Retrieves all permissions grouped by module
- * @returns {Promise<Object>}
  */
 export const getPermissionsGroupedByModule = async () => {
     const permissions = await getAllPermissions();
@@ -30,7 +28,6 @@ export const getPermissionsGroupedByModule = async () => {
 /**
  * Retrieves permissions assigned to a specific role
  * @param {number} roleId
- * @returns {Promise<Array>}
  */
 export const getPermissionsByRoleId = async (roleId) => {
     const [rows] = await pool.query(
@@ -47,7 +44,6 @@ export const getPermissionsByRoleId = async (roleId) => {
 /**
  * Retrieves permission slugs assigned to an admin based on their role
  * @param {number} adminId
- * @returns {Promise<Array<string>>}
  */
 export const getPermissionsByAdminId = async (adminId) => {
     const [rows] = await pool.query(
@@ -60,4 +56,3 @@ export const getPermissionsByAdminId = async (adminId) => {
     );
     return rows.map((r) => r.slug);
 };
-
