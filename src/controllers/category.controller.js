@@ -22,7 +22,7 @@ export const getCategories = async (req, res, next) => {
         const result = await listCategories({
             search: req.query.search,
             status,
-            parentId: req.query.parent_id,
+            parentId: req.query.parentId || req.query.parent_id,
             is_hidden: req.query.is_hidden,
             page: req.query.page,
             limit: req.query.limit,

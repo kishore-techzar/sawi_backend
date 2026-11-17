@@ -169,6 +169,7 @@ export const findCategoryById = async (id) => {
       icon_url,
       image_url,
       status,
+      is_hidden,
       display_order,
       created_at,
       updated_at
