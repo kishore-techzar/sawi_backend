@@ -11,7 +11,7 @@ import {
     updateCategoryHideStatus as updateCategoryHideStatusModel,
     deleteCategory as deleteCategoryModel,
     getUserCategoriesHierarchy,
-    moveSubcategoryToRoot
+    deactivateChildCategories
 } from '../models/category.model.js';
 
 
@@ -221,25 +221,55 @@ export const hideCategoryService = async (id, shouldHide = true, adminId = null)
     return await findCategoryById(id);
 };
 
-export const deleteCategoryById = async (id) => {
+
+export const deleteCategoryById = async (id, adminId = null) => {
+
     const category = await findCategoryById(id);
+
     if (!category) {
         throw new AppError(404, 'NOT_FOUND', `Category with ID ${id} was not found`);
     }
 
     if (category.parent_id !== null) {
-        await moveSubcategoryToRoot(id);
+        await updateCategoryHideStatusModel(id, true, adminId);
         return {
             id,
-            message: `Subcategory '${category.name_en}' is now moved to main categories successfully`
+            action: 'subcategory_deactivated',
+            message: `Subcategory '${category.name_en}' deactivated successfully`
         };
     }
 
-    await deleteCategoryModel(id);
+    // CASE 2: Main category deletion
+    await updateCategoryHideStatusModel(id, true, adminId);
+    await deactivateChildCategories(id, adminId);
+
     return {
-        id, message: `Category '${category.name_en}' and all its subcategories were deleted successfully`
+        id,
+        action: 'category_deactivated',
+        message: `Category '${category.name_en}' and all its subcategories deactivated successfully`
     };
 };
+
+
+// export const deleteCategoryById = async (id) => {
+//     const category = await findCategoryById(id);
+//     if (!category) {
+//         throw new AppError(404, 'NOT_FOUND', `Category with ID ${id} was not found`);
+//     }
+
+//     if (category.parent_id !== null) {
+//         await moveSubcategoryToRoot(id);
+//         return {
+//             id,
+//             message: `Subcategory '${category.name_en}' is now moved to main categories successfully`
+//         };
+//     }
+
+//     await deleteCategoryModel(id);
+//     return {
+//         id, message: `Category '${category.name_en}' and all its subcategories were deleted successfully`
+//     };
+// };
 
 /**
  * Service: User Mobile App Category Hierarchy

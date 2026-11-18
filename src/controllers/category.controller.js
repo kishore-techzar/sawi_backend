@@ -157,7 +157,6 @@ export const unhideCategory = async (req, res, next) => {
 };
 
 /**
- * Controller: Delete Category
  * DELETE /api/v1/categories/:id
  */
 export const deleteCategory = async (req, res, next) => {

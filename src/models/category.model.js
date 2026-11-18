@@ -460,7 +460,15 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
     }));
 };
 
-export const moveSubcategoryToRoot = async (id) => {
-    const [result] = await pool.query('UPDATE categories SET parent_id = NULL WHERE id = ?', [id]);
+/**
+ * Deactivate a main category and all its direct subcategories.
+ * Does not hard-delete or change parent_id.
+ */
+export const deactivateChildCategories = async (parentId, adminId = null) => {
+    const [result] = await pool.query(
+        `UPDATE categories SET status = 'inactive', is_hidden = 1, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? OR parent_id = ?`,
+        [adminId, parentId, parentId]
+    );
+
     return result.affectedRows;
 };

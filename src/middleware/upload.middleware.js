@@ -4,7 +4,7 @@ import { AppError } from '../utils/AppError.js';
 const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
-    const allowedTypes = /jpeg|jpg|png|webp|avif/;
+    const allowedTypes = /jpeg|jpg|png|webp|avif|mp4/;
     const extname = allowedTypes.test(file.originalname.toLowerCase());
     const mimetype = allowedTypes.test(file.mimetype);
 
