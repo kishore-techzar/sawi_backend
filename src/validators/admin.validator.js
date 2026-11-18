@@ -118,8 +118,41 @@ export const updateAdminSchema = z.object({
                 .nullable(),
             isActive: z.boolean().optional(),
         })
+    // .refine((data) => Object.keys(data).length > 0, {
+    //     message: 'At least one field must be provided to update',
+    // }),
+});
+
+/**
+ * Schema for updating own profile details (Name & Phone)
+ */
+export const updateProfileSchema = z.object({
+    body: z
+        .object({
+            name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100).optional(),
+            phone: z
+                .string()
+                .trim()
+                .regex(/^[+]?[0-9\s-]{7,20}$/, 'Invalid phone number format')
+                .optional()
+                .nullable(),
+        })
         .refine((data) => Object.keys(data).length > 0, {
-            message: 'At least one field must be provided to update',
+            message: 'At least one field (name or phone) must be provided to update',
         }),
 });
 
+/**
+ * Schema for changing own password
+ */
+export const changePasswordSchema = z.object({
+    body: z.object({
+        currentPassword: z.string({ required_error: 'Current password is required' }).min(1, 'Current password cannot be empty'),
+        newPassword: z
+            .string({ required_error: 'New password is required' })
+            .min(8, 'New password must be at least 8 characters long')
+            .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+            .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+            .regex(/[0-9]/, 'Password must contain at least one number'),
+    }),
+});

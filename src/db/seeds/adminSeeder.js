@@ -41,20 +41,6 @@ const PERMISSIONS = [
   { name: 'Update Users', slug: 'user.update', module: 'users', description: 'Update user profiles and statuses' },
   { name: 'Delete Users', slug: 'user.delete', module: 'users', description: 'Suspend or delete marketplace users' },
 
-  // Product module
-  { name: 'View Products', slug: 'product.view', module: 'products', description: 'View listings and products' },
-  { name: 'Create Products', slug: 'product.create', module: 'products', description: 'Create product listings' },
-  { name: 'Update Products', slug: 'product.update', module: 'products', description: 'Modify product listings' },
-  { name: 'Approve Products', slug: 'product.approve', module: 'products', description: 'Approve seller product listings' },
-  { name: 'Delete Products', slug: 'product.delete', module: 'products', description: 'Remove product listings' },
-
-  // Order module
-  { name: 'View Orders', slug: 'order.view', module: 'orders', description: 'View customer orders' },
-  { name: 'Manage Orders', slug: 'order.manage', module: 'orders', description: 'Process and manage order lifecycle' },
-
-  // Analytics module
-  { name: 'View Analytics', slug: 'analytics.view', module: 'analytics', description: 'Access dashboard and sales analytics' },
-
   // Settings module
   { name: 'View Settings', slug: 'settings.view', module: 'settings', description: 'View platform configuration' },
   { name: 'Update Settings', slug: 'settings.update', module: 'settings', description: 'Update platform configuration' },
@@ -115,13 +101,6 @@ export const seedAdminRBAC = async () => {
     'role.view',
     'user.view',
     'user.update',
-    'product.view',
-    'product.create',
-    'product.update',
-    'product.approve',
-    'order.view',
-    'order.manage',
-    'analytics.view',
     'settings.view',
   ];
   for (const slug of adminPermSlugs) {

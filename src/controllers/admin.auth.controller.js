@@ -1,9 +1,10 @@
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import config from '../config/environment.js';
+import pool from '../config/database.js';
 import { AppError } from '../utils/AppError.js';
 import { sendSuccess } from '../utils/response.js';
-import { findAdminByEmail, updateAdminLastLogin } from '../models/admin.model.js';
+import { findAdminByEmail, updateAdminLastLogin, findAdminById } from '../models/admin.model.js';
 
 /**
  * Admin Login Controller
@@ -96,6 +97,86 @@ export const getMe = async (req, res, next) => {
 export const logout = async (req, res, next) => {
     try {
         return sendSuccess(res, null, 'Logged out successfully', 200);
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+export const updateProfile = async (req, res, next) => {
+    try {
+        const adminId = req.admin.id; // Extracted securely from authenticateAdmin middleware session
+        const { name, phone } = req.body;
+
+        const updateFields = [];
+        const queryParams = [];
+
+        if (name !== undefined) {
+            updateFields.push('name = ?');
+            queryParams.push(name);
+        }
+        if (phone !== undefined) {
+            updateFields.push('phone = ?');
+            queryParams.push(phone);
+        }
+
+        if (updateFields.length === 0) {
+            throw new AppError(400, 'NO_FIELDS', 'No fields provided for update');
+        }
+
+        queryParams.push(adminId);
+        await pool.query(
+            `UPDATE admins SET ${updateFields.join(', ')}, updated_at = NOW() WHERE id = ?`,
+            queryParams
+        );
+
+        // Fetch refreshed admin profile
+        const updatedAdmin = await findAdminById(adminId);
+
+        return sendSuccess(
+            res,
+            { admin: updatedAdmin },
+            'Profile updated successfully',
+            200
+        );
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Change Logged-in Admin Password
+ * PUT /api/v1/admin/auth/change-password
+ */
+export const changePassword = async (req, res, next) => {
+    try {
+        const adminId = req.admin.id;
+        const { currentPassword, newPassword } = req.body;
+
+        // Fetch admin including password hash from database
+        const [rows] = await pool.query(`SELECT password FROM admins WHERE id = ?`, [adminId]);
+        if (rows.length === 0) {
+            throw new AppError(404, 'NOT_FOUND', 'Admin account not found');
+        }
+
+        const admin = rows[0];
+
+        // Verify current password matches database hash
+        const isPasswordValid = await bcrypt.compare(currentPassword, admin.password);
+        if (!isPasswordValid) {
+            throw new AppError(401, 'INVALID_PASSWORD', 'Incorrect current password provided');
+        }
+
+        // Hash new password and update
+        const hashedNewPassword = await bcrypt.hash(newPassword, 10);
+        await pool.query(`UPDATE admins SET password = ?, updated_at = NOW() WHERE id = ?`, [hashedNewPassword, adminId]);
+
+        return sendSuccess(
+            res,
+            null,
+            'Password updated successfully. Please use your new password next time you log in.',
+            200
+        );
     } catch (error) {
         next(error);
     }

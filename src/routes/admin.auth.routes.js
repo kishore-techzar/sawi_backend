@@ -1,5 +1,5 @@
 import express from 'express';
-import { login, getMe, logout } from '../controllers/admin.auth.controller.js';
+import { login, getMe, logout, updateProfile, changePassword } from '../controllers/admin.auth.controller.js';
 import {
   getAdmins,
   getAdminById,
@@ -10,12 +10,15 @@ import {
 import { authenticateAdmin } from '../middleware/auth.middleware.js';
 import { requirePermission } from '../middleware/requirePermission.js';
 import { validate } from '../middleware/validate.js';
+
 import {
   adminLoginSchema,
   adminParamSchema,
   adminQuerySchema,
   createAdminSchema,
   updateAdminSchema,
+  updateProfileSchema,
+  changePasswordSchema
 } from '../validators/admin.validator.js';
 
 const router = express.Router();
@@ -48,6 +51,20 @@ router.get('/me', authenticateAdmin, getMe);
  * @access  Private (Admin)
  */
 router.post('/logout', authenticateAdmin, logout);
+
+/**
+ * @route   PUT /api/v1/admin/auth/profile
+ * @desc    Update logged-in admin's profile name and phone number
+ * @access  Private (Admin)
+ */
+router.put('/profile', authenticateAdmin, validate(updateProfileSchema), updateProfile);
+
+/**
+ * @route   PUT /api/v1/admin/auth/change-password
+ * @desc    Update logged-in admin's password securely
+ * @access  Private (Admin)
+ */
+router.put('/change-password', authenticateAdmin, validate(changePasswordSchema), changePassword);
 
 // =============================================================================
 // Admin Account Management (RBAC Protected)
