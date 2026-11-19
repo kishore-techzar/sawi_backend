@@ -8,6 +8,7 @@ export const getAllCategories = async ({
     search,
     status = 'all',
     parentId,
+    include_subcategories = false,
     is_hidden,
     page = 1,
     limit = 10,
@@ -108,6 +109,48 @@ export const getAllCategories = async ({
 
     const queryParams = [...params, Number(limit), Number(offset)];
     const [categories] = await pool.query(selectQuery, queryParams);
+
+    if (include_subcategories && categories.length > 0) {
+        const parentIds = categories.map((c) => c.id);
+        const [subRows] = await pool.query(
+            `SELECT
+              c.id,
+              c.parent_id,
+              c.name_en,
+              c.name_ar,
+              c.slug,
+              c.image_url,
+              c.status,
+              c.is_hidden,
+              c.display_order,
+              c.created_by,
+              c.updated_by,
+              c.created_at,
+              c.updated_at,
+              creator.name AS created_by_name,
+              updater.name AS updated_by_name,
+              (SELECT COUNT(*) FROM categories sub WHERE sub.parent_id = c.id) AS subcategories_count,
+              0 AS live_posts_count
+            FROM categories c
+            LEFT JOIN admins creator ON creator.id = c.created_by
+            LEFT JOIN admins updater ON updater.id = c.updated_by
+            WHERE c.parent_id IN (?)
+            ORDER BY c.display_order ASC, c.id ASC`,
+            [parentIds]
+        );
+
+        const subsByParent = {};
+        for (const sub of subRows) {
+            if (!subsByParent[sub.parent_id]) {
+                subsByParent[sub.parent_id] = [];
+            }
+            subsByParent[sub.parent_id].push(sub);
+        }
+
+        for (const cat of categories) {
+            cat.subcategories = subsByParent[cat.id] || [];
+        }
+    }
 
     return {
         categories,

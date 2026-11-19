@@ -15,6 +15,7 @@ export const findAdminByEmail = async (email) => {
       a.email, 
       a.password, 
       a.phone, 
+      a.profile_image, 
       a.is_active, 
       a.last_login_at, 
       a.created_at, 
@@ -41,6 +42,8 @@ export const findAdminByEmail = async (email) => {
         email: row.email,
         password: row.password,
         phone: row.phone,
+        profile_image: row.profile_image,
+        avatar_url: row.profile_image,
         is_active: Boolean(row.is_active),
         last_login_at: row.last_login_at,
         created_at: row.created_at,
@@ -68,6 +71,7 @@ export const findAdminById = async (id) => {
       a.name, 
       a.email, 
       a.phone, 
+      a.profile_image, 
       a.is_active, 
       a.last_login_at, 
       a.created_at, 
@@ -93,6 +97,8 @@ export const findAdminById = async (id) => {
         name: row.name,
         email: row.email,
         phone: row.phone,
+        profile_image: row.profile_image,
+        avatar_url: row.profile_image,
         is_active: Boolean(row.is_active),
         last_login_at: row.last_login_at,
         created_at: row.created_at,
@@ -121,11 +127,11 @@ export const updateAdminLastLogin = async (id) => {
  * @param {Object} adminData
  * @returns {Promise<number>} Inserted admin ID
  */
-export const createAdmin = async ({ roleId, name, email, password, phone = null, isActive = true }) => {
+export const createAdmin = async ({ roleId, name, email, password, phone = null, profile_image = null, isActive = true }) => {
     const [result] = await pool.query(
-        `INSERT INTO admins (role_id, name, email, password, phone, is_active)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-        [roleId, name, email, password, phone, isActive ? 1 : 0]
+        `INSERT INTO admins (role_id, name, email, password, phone, profile_image, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [roleId, name, email, password, phone, profile_image, isActive ? 1 : 0]
     );
     return result.insertId;
 };
@@ -163,6 +169,7 @@ export const getAllAdmins = async ({ page = 1, limit = 20, search = '' }) => {
       a.name, 
       a.email, 
       a.phone, 
+      a.profile_image, 
       a.is_active, 
       a.last_login_at, 
       a.created_at, 
@@ -183,6 +190,8 @@ export const getAllAdmins = async ({ page = 1, limit = 20, search = '' }) => {
         name: r.name,
         email: r.email,
         phone: r.phone,
+        profile_image: r.profile_image,
+        avatar_url: r.profile_image,
         is_active: Boolean(r.is_active),
         last_login_at: r.last_login_at,
         created_at: r.created_at,
@@ -203,7 +212,7 @@ export const getAllAdmins = async ({ page = 1, limit = 20, search = '' }) => {
  * @param {Object} updateData
  * @returns {Promise<void>}
  */
-export const updateAdmin = async (id, { roleId, name, email, phone, isActive, password }) => {
+export const updateAdmin = async (id, { roleId, name, email, phone, profile_image, isActive, password }) => {
     const updates = [];
     const params = [];
 
@@ -222,6 +231,10 @@ export const updateAdmin = async (id, { roleId, name, email, phone, isActive, pa
     if (phone !== undefined) {
         updates.push('phone = ?');
         params.push(phone);
+    }
+    if (profile_image !== undefined) {
+        updates.push('profile_image = ?');
+        params.push(profile_image);
     }
     if (isActive !== undefined) {
         updates.push('is_active = ?');

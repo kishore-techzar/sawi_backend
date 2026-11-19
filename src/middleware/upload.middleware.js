@@ -20,6 +20,38 @@ export const uploadCategoryImg = multer({
     fileFilter,
 }).single('image');
 
+/**
+ * Avatar upload middleware (Accepts 'avatar', 'profile_image', or 'image')
+ */
+export const uploadAvatar = (req, res, next) => {
+    const upload = multer({
+        storage,
+        limits: { fileSize: 5 * 1024 * 1024 },
+        fileFilter: (req, file, cb) => {
+            const allowedTypes = /jpeg|jpg|png|webp|avif/;
+            const extname = allowedTypes.test(file.originalname.toLowerCase());
+            const mimetype = allowedTypes.test(file.mimetype);
+
+            if (extname && mimetype) {
+                return cb(null, true);
+            }
+            cb(new AppError(400, 'INVALID_FILE_TYPE', 'Only image files (JPEG, JPG, PNG, WEBP, AVIF) are allowed for avatar!'));
+        },
+    }).fields([
+        { name: 'avatar', maxCount: 1 },
+        { name: 'profile_image', maxCount: 1 },
+        { name: 'image', maxCount: 1 },
+    ]);
+
+    upload(req, res, (err) => {
+        if (err) return next(err);
+        if (req.files) {
+            req.file = req.files['avatar']?.[0] || req.files['profile_image']?.[0] || req.files['image']?.[0] || null;
+        }
+        next();
+    });
+};
+
 // multiple image upload
 
 // import multer from 'multer';

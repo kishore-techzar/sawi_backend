@@ -18,7 +18,7 @@ const config = {
         password: process.env.SUPER_ADMIN_PASSWORD || 'Admin@SAWI2026!',
     },
     jwt: {
-        accessSecret: process.env.JWT_ACCESS_SECRET || 'sawi_jwt_super_secret_fallback_key',
+        accessSecret: process.env.JWT_ACCESS_SECRET,
         expiresIn: process.env.JWT_EXPIRES_IN || '1d',
     },
 };

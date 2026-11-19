@@ -42,8 +42,8 @@ const PERMISSIONS = [
   { name: 'Delete Users', slug: 'user.delete', module: 'users', description: 'Suspend or delete marketplace users' },
 
   // Settings module
-  { name: 'View Settings', slug: 'settings.view', module: 'settings', description: 'View platform configuration' },
-  { name: 'Update Settings', slug: 'settings.update', module: 'settings', description: 'Update platform configuration' },
+  // { name: 'View Settings', slug: 'settings.view', module: 'settings', description: 'View platform configuration' },
+  // { name: 'Update Settings', slug: 'settings.update', module: 'settings', description: 'Update platform configuration' },
 ];
 
 /**

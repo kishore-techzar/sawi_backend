@@ -1,0 +1,14 @@
+import { z } from 'zod';
+
+const email = z.string().trim().email().max(255).transform(v => v.toLowerCase());
+const password = z.string().min(8).max(72);
+export const registerSchema = z.object({
+    name: z.string().trim().min(2).max(120), email,
+    phone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/, 'Use international format, e.g. +971501234567'),
+    password, termsAccepted: z.literal(true)
+});
+export const loginSchema = z.object({ email, password: z.string().min(1).max(72), rememberMe: z.boolean().optional().default(false) });
+export const forgotSchema = z.object({ email });
+export const verifyOtpSchema = z.object({ email, otp: z.string().regex(/^\d{5}$/) });
+export const resetSchema = z.object({ email, otp: z.string().regex(/^\d{5}$/), newPassword: password, confirmPassword: z.string() })
+    .refine(v => v.newPassword === v.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match' });

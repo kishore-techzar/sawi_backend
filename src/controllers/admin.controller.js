@@ -73,6 +73,7 @@ export const createAdmin = async (req, res, next) => {
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
+        const profile_image = req.body.profile_image || req.body.avatar_url || null;
 
         const newAdminId = await createAdminModel({
             roleId,
@@ -80,6 +81,7 @@ export const createAdmin = async (req, res, next) => {
             email,
             password: hashedPassword,
             phone,
+            profile_image,
             isActive,
         });
         const createdAdmin = await findAdminById(newAdminId);
@@ -108,6 +110,9 @@ export const updateAdmin = async (req, res, next) => {
         if (name !== undefined) updatePayload.name = name;
         if (phone !== undefined) updatePayload.phone = phone;
         if (isActive !== undefined) updatePayload.isActive = isActive;
+
+        const profile_image = req.body.profile_image ?? req.body.avatar_url;
+        if (profile_image !== undefined) updatePayload.profile_image = profile_image;
 
         if (email !== undefined) {
             const duplicate = await findAdminByEmail(email);

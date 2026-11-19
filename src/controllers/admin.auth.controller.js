@@ -1,3 +1,6 @@
+import path from 'path';
+import fs from 'fs';
+import sharp from 'sharp';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import config from '../config/environment.js';
@@ -52,6 +55,8 @@ export const login = async (req, res, next) => {
             name: admin.name,
             email: admin.email,
             phone: admin.phone,
+            profile_image: admin.profile_image,
+            avatar_url: admin.profile_image,
             role: admin.role,
             permissions: admin.permissions,
             lastLoginAt: new Date().toISOString(),
@@ -107,17 +112,24 @@ export const updateProfile = async (req, res, next) => {
     try {
         const adminId = req.admin.id; // Extracted securely from authenticateAdmin middleware session
         const { name, phone } = req.body;
+        const profileImage = req.body.profile_image !== undefined
+            ? req.body.profile_image
+            : (req.body.avatar_url !== undefined ? req.body.avatar_url : req.body.image_url);
 
         const updateFields = [];
         const queryParams = [];
 
         if (name !== undefined) {
             updateFields.push('name = ?');
-            queryParams.push(name);
+            queryParams.push(name.trim());
         }
         if (phone !== undefined) {
             updateFields.push('phone = ?');
-            queryParams.push(phone);
+            queryParams.push(phone ? phone.trim() : null);
+        }
+        if (profileImage !== undefined) {
+            updateFields.push('profile_image = ?');
+            queryParams.push(profileImage ? profileImage.trim() : null);
         }
 
         if (updateFields.length === 0) {
@@ -137,6 +149,55 @@ export const updateProfile = async (req, res, next) => {
             res,
             { admin: updatedAdmin },
             'Profile updated successfully',
+            200
+        );
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Upload Admin Profile Avatar File
+ * POST /api/v1/admin/auth/profile/avatar
+ */
+export const uploadAvatarController = async (req, res, next) => {
+    try {
+        if (!req.file) {
+            throw new AppError(400, 'NO_FILE', 'Please select an image file to upload as your profile avatar');
+        }
+
+        const adminId = req.admin.id;
+        const uploadDir = path.join(process.cwd(), 'uploads', 'avatars');
+        if (!fs.existsSync(uploadDir)) {
+            fs.mkdirSync(uploadDir, { recursive: true });
+        }
+
+        const filename = `avatar-admin-${adminId}-${Date.now()}.webp`;
+        const filepath = path.join(uploadDir, filename);
+
+        // Resize and optimize to WebP (500x500 square avatar)
+        await sharp(req.file.buffer)
+            .resize(500, 500, { fit: 'cover' })
+            .webp({ quality: 85 })
+            .toFile(filepath);
+
+        const avatarUrl = `/uploads/avatars/${filename}`;
+
+        await pool.query(
+            'UPDATE admins SET profile_image = ?, updated_at = NOW() WHERE id = ?',
+            [avatarUrl, adminId]
+        );
+
+        const updatedAdmin = await findAdminById(adminId);
+
+        return sendSuccess(
+            res,
+            {
+                admin: updatedAdmin,
+                profile_image: avatarUrl,
+                avatar_url: avatarUrl,
+            },
+            'Profile image uploaded and updated successfully',
             200
         );
     } catch (error) {

@@ -1,0 +1,15 @@
+import crypto from 'node:crypto';
+import jwt from 'jsonwebtoken';
+
+export const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
+export const generateOtp = () => crypto.randomInt(10000, 100000).toString();
+export const generateRefreshToken = () => crypto.randomBytes(48).toString('hex');
+export const signAccessToken = (user, config) => jwt.sign(
+    { sub: String(user.id), type: 'user' }, config.jwt.accessSecret,
+    { expiresIn: config.jwt.accessExpiresIn || '2h', issuer: 'sawi-api', audience: 'sawi-mobile' }
+);
+
+export const safeUser = (user) => ({
+    id: user.id, name: user.name, email: user.email, phone: user.phone,
+    auth_provider: user.auth_provider, status: user.status
+});

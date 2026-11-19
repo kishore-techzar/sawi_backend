@@ -1,5 +1,12 @@
 import express from 'express';
-import { login, getMe, logout, updateProfile, changePassword } from '../controllers/admin.auth.controller.js';
+import {
+  login,
+  getMe,
+  logout,
+  updateProfile,
+  uploadAvatarController,
+  changePassword,
+} from '../controllers/admin.auth.controller.js';
 import {
   getAdmins,
   getAdminById,
@@ -9,6 +16,7 @@ import {
 } from '../controllers/admin.controller.js';
 import { authenticateAdmin } from '../middleware/auth.middleware.js';
 import { requirePermission } from '../middleware/requirePermission.js';
+import { uploadAvatar } from '../middleware/upload.middleware.js';
 import { validate } from '../middleware/validate.js';
 
 import {
@@ -54,10 +62,17 @@ router.post('/logout', authenticateAdmin, logout);
 
 /**
  * @route   PUT /api/v1/admin/auth/profile
- * @desc    Update logged-in admin's profile name and phone number
+ * @desc    Update logged-in admin's profile name, phone number, and profile image
  * @access  Private (Admin)
  */
 router.put('/profile', authenticateAdmin, validate(updateProfileSchema), updateProfile);
+
+/**
+ * @route   POST /api/v1/admin/auth/profile/avatar
+ * @desc    Upload avatar image file directly and update admin profile
+ * @access  Private (Admin)
+ */
+router.post('/profile/avatar', authenticateAdmin, uploadAvatar, uploadAvatarController);
 
 /**
  * @route   PUT /api/v1/admin/auth/change-password

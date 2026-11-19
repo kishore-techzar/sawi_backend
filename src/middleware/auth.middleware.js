@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import config from '../config/environment.js';
+import { AuthModel } from '../models/auth.model.js';
 import { AppError } from '../utils/AppError.js';
 import { findAdminById } from '../models/admin.model.js';
 
@@ -82,5 +83,35 @@ export const optionalAuthenticateAdmin = async (req, res, next) => {
         next();
     } catch (error) {
         next(error);
+    }
+};
+
+export const authenticateUser = ({ pool, config }) => async (req, _res, next) => {
+    try {
+        const header = req.headers.authorization || '';
+        const [scheme, token] = header.split(' ');
+
+        if (scheme !== 'Bearer' || !token) {
+            throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
+        }
+
+        const payload = jwt.verify(token, config.jwt.accessSecret, {
+            issuer: 'sawi-api',
+            audience: 'sawi-mobile'
+        });
+
+        if (payload.type !== 'user') {
+            throw new AppError(401, 'INVALID_TOKEN', 'Invalid access token');
+        }
+
+        const user = await new AuthModel(pool).findById(payload.sub);
+        if (!user || user.status !== 'active') {
+            throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'Account is not available');
+        }
+
+        req.user = user;
+        next();
+    } catch (err) {
+        next(err instanceof AppError ? err : new AppError(401, 'INVALID_TOKEN', 'Invalid or expired access token'));
     }
 };

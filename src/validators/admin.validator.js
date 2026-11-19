@@ -87,6 +87,20 @@ export const createAdminSchema = z.object({
             .regex(/^[+]?[0-9\s-]{7,20}$/, 'Invalid phone number format')
             .optional()
             .nullable(),
+        profile_image: z
+            .string()
+            .trim()
+            .max(500, 'Profile image URL cannot exceed 500 characters')
+            .optional()
+            .or(z.literal(''))
+            .nullable(),
+        avatar_url: z
+            .string()
+            .trim()
+            .max(500, 'Avatar URL cannot exceed 500 characters')
+            .optional()
+            .or(z.literal(''))
+            .nullable(),
         isActive: z.boolean().optional().default(true),
     }),
 });
@@ -116,15 +130,26 @@ export const updateAdminSchema = z.object({
                 .regex(/^[+]?[0-9\s-]{7,20}$/, 'Invalid phone number format')
                 .optional()
                 .nullable(),
+            profile_image: z
+                .string()
+                .trim()
+                .max(500, 'Profile image URL cannot exceed 500 characters')
+                .optional()
+                .or(z.literal(''))
+                .nullable(),
+            avatar_url: z
+                .string()
+                .trim()
+                .max(500, 'Avatar URL cannot exceed 500 characters')
+                .optional()
+                .or(z.literal(''))
+                .nullable(),
             isActive: z.boolean().optional(),
         })
-    // .refine((data) => Object.keys(data).length > 0, {
-    //     message: 'At least one field must be provided to update',
-    // }),
 });
 
 /**
- * Schema for updating own profile details (Name & Phone)
+ * Schema for updating own profile details (Name, Phone & Profile Image)
  */
 export const updateProfileSchema = z.object({
     body: z
@@ -136,9 +161,30 @@ export const updateProfileSchema = z.object({
                 .regex(/^[+]?[0-9\s-]{7,20}$/, 'Invalid phone number format')
                 .optional()
                 .nullable(),
+            profile_image: z
+                .string()
+                .trim()
+                .max(500, 'Profile image URL cannot exceed 500 characters')
+                .optional()
+                .or(z.literal(''))
+                .nullable(),
+            avatar_url: z
+                .string()
+                .trim()
+                .max(500, 'Avatar URL cannot exceed 500 characters')
+                .optional()
+                .or(z.literal(''))
+                .nullable(),
+            image_url: z
+                .string()
+                .trim()
+                .max(500, 'Image URL cannot exceed 500 characters')
+                .optional()
+                .or(z.literal(''))
+                .nullable(),
         })
         .refine((data) => Object.keys(data).length > 0, {
-            message: 'At least one field (name or phone) must be provided to update',
+            message: 'At least one field (name, phone, or profile_image) must be provided to update',
         }),
 });
 
