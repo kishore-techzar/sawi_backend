@@ -66,7 +66,12 @@ export const createNewCategory = async (categoryData, adminId = null) => {
     }
 
     if (!name_ar || typeof name_ar !== 'string' || !name_ar.trim()) {
-        name_ar = await translateToArabic(name_en);
+        try {
+            name_ar = await translateToArabic(name_en);
+        } catch (err) {
+            console.error('Translation to Arabic failed, falling back to English name:', err?.message || err);
+            name_ar = name_en;
+        }
     } else {
         name_ar = name_ar.trim();
     }
@@ -166,7 +171,12 @@ export const updateExistingCategory = async (id, updateData, adminId = null) => 
     }
 
     if (updateData.name_en && (updateData.name_ar === '' || updateData.name_ar === null || updateData.name_ar === undefined)) {
-        updateData.name_ar = await translateToArabic(updateData.name_en);
+        try {
+            updateData.name_ar = await translateToArabic(updateData.name_en);
+        } catch (err) {
+            console.error('Translation to Arabic failed during update:', err?.message || err);
+            updateData.name_ar = existingCategory.name_ar || updateData.name_en;
+        }
     }
 
     const oldGeneratedSlug = slugify(existingCategory.name_en);

@@ -16,7 +16,6 @@ const app = express();
 app.use(
     cors({
         origin: config.adminPanelUrl,
-        credentials: true,
     })
 );
 

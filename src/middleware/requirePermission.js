@@ -17,10 +17,10 @@ export const requirePermission = (permissions, options = { requireAll: false }) 
       return next(new AppError(401, 'UNAUTHORIZED', 'Authentication required'));
     }
 
-    // Super Admin has full unrestricted access
-    if (req.admin.role?.slug === 'super_admin') {
-      return next();
-    }
+    // // Super Admin has full unrestricted access
+    // if (req.admin.role?.slug === 'super_admin') {
+    //   return next();
+    // }
 
     const adminPerms = req.admin.permissions || [];
 

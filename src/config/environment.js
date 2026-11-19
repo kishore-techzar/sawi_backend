@@ -1,6 +1,15 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
+
+// Mandatory security check: Fail fast if secrets are missing
+if (!process.env.JWT_ACCESS_SECRET) {
+    throw new Error('FATAL: JWT_ACCESS_SECRET is strictly required in .env');
+}
+if (!process.env.SUPER_ADMIN_PASSWORD) {
+    throw new Error('FATAL: SUPER_ADMIN_PASSWORD is strictly required in .env');
+}
+
 const config = {
     port: process.env.PORT || 5000,
     nodeEnv: process.env.NODE_ENV || 'production',
@@ -15,7 +24,7 @@ const config = {
     superAdmin: {
         name: process.env.SUPER_ADMIN_NAME || 'Super Admin',
         email: process.env.SUPER_ADMIN_EMAIL || 'admin@sawi.ae',
-        password: process.env.SUPER_ADMIN_PASSWORD || 'Admin@SAWI2026!',
+        password: process.env.SUPER_ADMIN_PASSWORD ,
     },
     jwt: {
         accessSecret: process.env.JWT_ACCESS_SECRET,

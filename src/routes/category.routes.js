@@ -29,7 +29,6 @@ const router = express.Router();
  * @desc    Fetch categories and nested subcategories for marketplace mobile app
  */
 router.get('/user', getUserCategories);
-router.get('/mobile', getUserCategories);
 
 /**
  * @route   GET /api/v1/categories
@@ -84,14 +83,12 @@ router.delete('/:id', authenticateAdmin, requirePermission('category.delete'), v
  * @route   POST /api/v1/categories/upload-image
  * @desc    Upload category or subcategory thumbnail image
  */
-
-// router.post('/upload-image', authenticateAdmin, requirePermission('category.create'), uploadCategoryImg, optimizeCategoryThumbnail, uploadCategoryThumbnail);
 router.post(
     '/upload-image',
     authenticateAdmin,
     requirePermission('category.create'),
     uploadCategoryImg,
-    optimizeImage('categories'), // <-- Dynamic folder name & handles both single/multiple automatically!
+    optimizeImage('categories'),
     uploadCategoryThumbnail
 );
 
