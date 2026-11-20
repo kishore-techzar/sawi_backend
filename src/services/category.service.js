@@ -1,3 +1,4 @@
+import pool from '../config/database.js';
 import { AppError } from '../utils/AppError.js';
 import { translateToArabic } from '../utils/translate.js';
 import {
@@ -218,7 +219,6 @@ export const toggleCategoryStatus = async (id, status, adminId = null) => {
 };
 
 // Service: Hide or Unhide Category / Subcategory
-
 export const hideCategoryService = async (id, shouldHide = true, adminId = null) => {
     const category = await findCategoryById(id);
     if (!category) {
@@ -228,6 +228,17 @@ export const hideCategoryService = async (id, shouldHide = true, adminId = null)
     const targetHide = (shouldHide === null || shouldHide === undefined) ? !isCurrentlyHidden : Boolean(shouldHide);
 
     await updateCategoryHideStatusModel(id, targetHide, adminId || null);
+
+    // OPTION 2: If this is a Main Category (parent_id is null), cascade the hide/unhide state to all its child subcategories!
+    if (category.parent_id === null) {
+        await pool.query(
+            `UPDATE categories 
+             SET is_hidden = ?, status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP 
+             WHERE parent_id = ?`,
+            [targetHide ? 1 : 0, targetHide ? 'inactive' : 'active', adminId || null, id]
+        );
+    }
+
     return await findCategoryById(id);
 };
 
