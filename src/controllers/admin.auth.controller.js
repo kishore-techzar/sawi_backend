@@ -3,19 +3,54 @@ import fs from 'fs';
 import sharp from 'sharp';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import config from '../config/environment.js';
 import pool from '../config/database.js';
 import { AppError } from '../utils/AppError.js';
 import { sendSuccess } from '../utils/response.js';
 import { findAdminByEmail, updateAdminLastLogin, findAdminById } from '../models/admin.model.js';
+import { createAdminLoginHistory, getAdminLoginHistoryByAdminId, } from '../models/adminLoginHistory.model.js';
+
+const getClientMeta = (req) => {
+    const forwarded = req.headers['x-forwarded-for'];
+    let ipAddress = Array.isArray(forwarded)
+        ? forwarded[0]
+        : typeof forwarded === 'string'
+            ? forwarded.split(',')[0].trim()
+            : req.ip || req.socket?.remoteAddress || null;
+
+    if (ipAddress === '::1') ipAddress = '127.0.0.1';
+    if (ipAddress?.startsWith('::ffff:')) ipAddress = ipAddress.replace('::ffff:', '');
+
+    const userAgent = (req.headers['user-agent'] || '').slice(0, 500) || null;
+    return { ipAddress, userAgent };
+};
+
+export const getLoginHistory = async (req, res, next) => {
+    try {
+        const adminId = req.admin?.id;
+        const limit = req.query.limit || 25;
+        const history = await getAdminLoginHistoryByAdminId(adminId, limit);
+
+        return res.status(200).json({
+            success: true,
+            message: 'Login history retrieved successfully',
+            data: { history },
+        });
+    } catch (error) {
+        next(error);
+    }
+};
 
 /**
  * Admin Login Controller
  * POST /api/v1/admin/auth/login
  */
+
 export const login = async (req, res, next) => {
     try {
         const { email, password } = req.body;
+        const { ipAddress, userAgent } = getClientMeta(req);
 
         const admin = await findAdminByEmail(email);
         if (!admin) {
@@ -32,10 +67,24 @@ export const login = async (req, res, next) => {
 
         const isPasswordValid = await bcrypt.compare(password, admin.password);
         if (!isPasswordValid) {
+            await createAdminLoginHistory({
+                adminId: admin.id,
+                ipAddress,
+                userAgent,
+                status: 'failed',
+                failureReason: 'Invalid email or password',
+            });
             throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
         }
 
         await updateAdminLastLogin(admin.id);
+
+        await createAdminLoginHistory({
+            adminId: admin.id,
+            ipAddress,
+            userAgent,
+            status: 'success',
+        });
 
         const token = jwt.sign(
             {
@@ -49,7 +98,6 @@ export const login = async (req, res, next) => {
             { expiresIn: config.jwt.expiresIn }
         );
 
-        // 6. Return sanitized admin profile and access token
         const adminProfile = {
             id: admin.id,
             name: admin.name,
@@ -157,7 +205,7 @@ export const updateProfile = async (req, res, next) => {
 };
 
 /**
- * Upload Admin Profile Avatar File
+ * Upload Admin Profile Avatar File (with deduplication)
  * POST /api/v1/admin/auth/profile/avatar
  */
 export const uploadAvatarController = async (req, res, next) => {
@@ -172,14 +220,26 @@ export const uploadAvatarController = async (req, res, next) => {
             fs.mkdirSync(uploadDir, { recursive: true });
         }
 
-        const filename = `avatar-admin-${adminId}-${Date.now()}.webp`;
-        const filepath = path.join(uploadDir, filename);
-
-        // Resize and optimize to WebP (500x500 square avatar)
-        await sharp(req.file.buffer)
+        // 1. Resize and optimize to WebP buffer first
+        const optimizedBuffer = await sharp(req.file.buffer)
             .resize(500, 500, { fit: 'cover' })
             .webp({ quality: 85 })
-            .toFile(filepath);
+            .toBuffer();
+
+        // 2. Hash optimized binary content to avoid duplicate files on disk
+        const fileHash = crypto
+            .createHash('sha256')
+            .update(optimizedBuffer)
+            .digest('hex')
+            .slice(0, 20);
+
+        const filename = `avatar-${fileHash}.webp`;
+        const filepath = path.join(uploadDir, filename);
+
+        // 3. Only write to disk if this exact image doesn't already exist
+        if (!fs.existsSync(filepath)) {
+            await fs.promises.writeFile(filepath, optimizedBuffer);
+        }
 
         const avatarUrl = `/uploads/avatars/${filename}`;
 
@@ -204,7 +264,6 @@ export const uploadAvatarController = async (req, res, next) => {
         next(error);
     }
 };
-
 /**
  * Change Logged-in Admin Password
  * PUT /api/v1/admin/auth/change-password

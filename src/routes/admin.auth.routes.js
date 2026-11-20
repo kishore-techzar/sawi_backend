@@ -6,6 +6,7 @@ import {
   updateProfile,
   uploadAvatarController,
   changePassword,
+  getLoginHistory
 } from '../controllers/admin.auth.controller.js';
 import {
   getAdmins,
@@ -149,5 +150,7 @@ router.delete(
   validate(adminParamSchema),
   deleteAdmin
 );
+
+router.get('/login-history', authenticateAdmin, getLoginHistory);
 
 export default router;
