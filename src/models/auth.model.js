@@ -1,6 +1,60 @@
 export class AuthModel {
     constructor(pool) { this.pool = pool; }
 
+    // create registration with OTP
+    async createRegistrationOtp(email, otpHash, expiresAt) {
+        await this.pool.execute(
+            `UPDATE user_registration_otps
+             SET consumed_at = UTC_TIMESTAMP()
+             WHERE email = ? AND consumed_at IS NULL`,
+            [email]
+        );
+        await this.pool.execute(
+            `INSERT INTO user_registration_otps (email, otp_hash, expires_at)
+             VALUES (?, ?, ?)`,
+            [email, otpHash, expiresAt]
+        );
+    }
+
+    async findActiveRegistrationOtp(email) {
+        const [rows] = await this.pool.execute(
+            `SELECT id, otp_hash, attempts, verified_at
+             FROM user_registration_otps
+             WHERE email = ? AND consumed_at IS NULL AND expires_at > UTC_TIMESTAMP()
+             ORDER BY id DESC LIMIT 1`,
+            [email]
+        );
+        return rows[0] || null;
+    }
+
+    async incrementRegistrationOtpAttempts(id) {
+        await this.pool.execute(
+            'UPDATE user_registration_otps SET attempts = attempts + 1 WHERE id = ?',
+            [id]
+        );
+    }
+
+    async markRegistrationOtpVerified(id) {
+        await this.pool.execute(
+            'UPDATE user_registration_otps SET verified_at = COALESCE(verified_at, UTC_TIMESTAMP()) WHERE id = ?',
+            [id]
+        );
+    }
+
+    async consumeRegistrationOtp(id) {
+        await this.pool.execute(
+            'UPDATE user_registration_otps SET consumed_at = UTC_TIMESTAMP() WHERE id = ?',
+            [id]
+        );
+    }
+
+    async markEmailVerified(userId) {
+        await this.pool.execute(
+            'UPDATE users SET email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id = ?',
+            [userId]
+        );
+    }
+
     async createUser({ name, email, phone, passwordHash }) {
         const [r] = await this.pool.execute(
             `INSERT INTO users (name,email,phone,password_hash,auth_provider)
@@ -11,11 +65,45 @@ export class AuthModel {
         const [rows] = await this.pool.execute('SELECT * FROM users WHERE email=? LIMIT 1', [email]);
         return rows[0] || null;
     }
+
     async findById(id) {
         const [rows] = await this.pool.execute(
-            `SELECT id,name,email,phone,auth_provider,status,email_verified_at,created_at
-       FROM users WHERE id=? LIMIT 1`, [id]);
+            `SELECT id, name, email, phone, avatar_url, auth_provider, status, email_verified_at, created_at
+             FROM users WHERE id = ? LIMIT 1`,
+            [id]
+        );
         return rows[0] || null;
+    }
+
+    // For social media providers
+
+    async findByProvider(provider, providerId) {
+        const [rows] = await this.pool.execute(
+            'SELECT * FROM users WHERE auth_provider = ? AND provider_id = ? LIMIT 1',
+            [provider, providerId]
+        );
+        return rows[0] || null;
+    }
+
+    async createOAuthUser({ name, email, authProvider, providerId, avatarUrl = null }) {
+        const [r] = await this.pool.execute(
+            `INSERT INTO users (name, email, auth_provider, provider_id, avatar_url, email_verified_at)
+             VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())`,
+            [name, email, authProvider, providerId, avatarUrl]
+        );
+        return this.findById(r.insertId);
+    }
+
+    async linkOAuthProvider(userId, providerId, avatarUrl = null) {
+        await this.pool.execute(
+            `UPDATE users
+             SET provider_id = COALESCE(provider_id, ?),
+                 avatar_url = COALESCE(avatar_url, ?),
+                 email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP())
+             WHERE id = ?`,
+            [providerId, avatarUrl, userId]
+        );
+        return this.findById(userId);
     }
     async updateLastLogin(id) { await this.pool.execute('UPDATE users SET last_login_at=UTC_TIMESTAMP() WHERE id=?', [id]); }
     async saveRefreshToken(userId, tokenHash, expiresAt) {

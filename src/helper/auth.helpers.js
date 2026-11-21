@@ -10,6 +10,11 @@ export const signAccessToken = (user, config) => jwt.sign(
 );
 
 export const safeUser = (user) => ({
-    id: user.id, name: user.name, email: user.email, phone: user.phone,
-    auth_provider: user.auth_provider, status: user.status
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    avatar_url: user.avatar_url || null,
+    auth_provider: user.auth_provider,
+    status: user.status
 });

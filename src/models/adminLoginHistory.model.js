@@ -1,4 +1,30 @@
+import geoip from 'geoip-lite';
 import pool from '../config/database.js';
+
+const COUNTRY_NAMES = {
+    AE: 'UAE',
+    IN: 'India',
+};
+
+export const resolveLocationFromIp = (rawIp = '') => {
+    const cleanIp = String(rawIp || '').replace(/^::ffff:/i, '').split(',')[0].trim();
+
+    const isLoopback = !cleanIp || cleanIp === '127.0.0.1' || cleanIp === '::1';
+    const lookupIp = isLoopback && config.devTestIp ? config.devTestIp.trim() : cleanIp;
+
+    if (!lookupIp || lookupIp === '127.0.0.1' || lookupIp === '::1') {
+        return null;
+    }
+
+    const geo = geoip.lookup(lookupIp);
+    console.log('[GeoIP Debug]', { rawIp, lookupIp, geo });
+
+    if (!geo) return null;
+
+    const country = COUNTRY_NAMES[geo.country] || geo.country;
+    const parts = [geo.city, country].filter(Boolean);
+    return parts.length > 0 ? parts.join(', ') : null;
+};
 
 export const createAdminLoginHistory = async ({
     adminId,

@@ -13,3 +13,6 @@ CREATE TABLE IF NOT EXISTS admin_login_history (
     ON DELETE CASCADE
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE admin_login_history
+  ADD COLUMN location VARCHAR(150) NULL AFTER ip_address;
