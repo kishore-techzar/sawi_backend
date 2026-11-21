@@ -13,6 +13,7 @@ if (!process.env.SUPER_ADMIN_PASSWORD) {
 const config = {
     port: process.env.PORT || 5000,
     nodeEnv: process.env.NODE_ENV || 'production',
+    devTestIp: process.env.DEV_TEST_IP || '',
     adminPanelUrl: process.env.ADMIN_PANEL_URL || 'http://localhost:5173',
     db: {
         host: process.env.DB_HOST || 'localhost',
@@ -24,7 +25,7 @@ const config = {
     superAdmin: {
         name: process.env.SUPER_ADMIN_NAME || 'Super Admin',
         email: process.env.SUPER_ADMIN_EMAIL || 'admin@sawi.ae',
-        password: process.env.SUPER_ADMIN_PASSWORD ,
+        password: process.env.SUPER_ADMIN_PASSWORD,
     },
     jwt: {
         accessSecret: process.env.JWT_ACCESS_SECRET,
