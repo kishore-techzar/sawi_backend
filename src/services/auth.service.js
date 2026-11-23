@@ -1,7 +1,8 @@
 import bcrypt from 'bcrypt';
 import { AuthModel } from '../models/auth.model.js';
-import { generateOtp, generateRefreshToken, sha256, signAccessToken, safeUser } from '../helper/auth.helpers.js';
-import { sendPasswordResetOtp } from '../services/email.service.js';
+import { generateOtp, generateRefreshToken, generateVerificationToken, sha256, signAccessToken, safeUser } from '../helper/auth.helpers.js';
+// import { sendPasswordResetOtp } from '../services/email.service.js';
+import { sendOtpEmail } from '../services/email.service.js';
 import { AppError } from '../utils/AppError.js';
 
 import { OAuth2Client } from 'google-auth-library';
@@ -13,10 +14,14 @@ export class AuthService {
     async issueTokens(user, rememberMe = false) {
         const accessToken = signAccessToken(user, this.config);
         const refreshToken = generateRefreshToken();
-        const days = rememberMe ? 30 : 7;
-        const expiresAt = new Date(Date.now() + days * 86400000);
-        await this.model.saveRefreshToken(user.id, sha256(refreshToken), expiresAt);
-        return { accessToken, refreshToken, tokenType: 'Bearer', expiresIn: this.config.jwt.accessExpiresIn || '2h' };
+        const days = rememberMe ? (this.config.jwt.refreshExpiresDays || 30) : 7;
+        await this.model.saveRefreshToken(user.id, sha256(refreshToken), days);
+        return {
+            accessToken,
+            refreshToken,
+            tokenType: 'Bearer',
+            expiresIn: this.config.jwt.accessExpiresIn || '15m'
+        };
     }
 
     // Register with OTP
@@ -25,9 +30,9 @@ export class AuthService {
             throw new AppError(409, 'EMAIL_EXISTS', 'Email is already registered');
         }
         const otp = generateOtp();
-        await this.model.createRegistrationOtp(email, sha256(otp), new Date(Date.now() + 5 * 60000));
+        await this.model.createRegistrationOtp(email, sha256(otp), 5);
         try {
-            await sendPasswordResetOtp(email, otp);
+            await sendOtpEmail(email, otp, 'register');
         } catch (err) {
             const active = await this.model.findActiveRegistrationOtp(email);
             if (active) await this.model.consumeRegistrationOtp(active.id);
@@ -48,54 +53,54 @@ export class AuthService {
             await this.model.incrementRegistrationOtpAttempts(record.id);
             throw new AppError(400, 'INVALID_OTP', 'Invalid or expired verification code');
         }
+
+        // Mark OTP as verified and consumed
         await this.model.markRegistrationOtpVerified(record.id);
-        return { verified: true, email, message: 'Email verified. Complete your profile details.' };
+        await this.model.consumeRegistrationOtp(record.id);
+
+        // Generate a secure, one-time 10-minute registration handoff token
+        const registrationToken = generateVerificationToken();
+        const tokenHash = sha256(registrationToken);
+        const expiresInSeconds = 600; // 10 minutes
+
+        await this.model.createRegistrationVerification(email, tokenHash, 10);
+
+        return {
+            registrationToken,
+            expiresIn: expiresInSeconds
+        };
     }
 
-    async completeRegister({ email, otp, name, phone, password }) {
-        if (await this.model.findByEmail(email)) {
-            throw new AppError(409, 'EMAIL_EXISTS', 'Email is already registered');
-        }
-        const record = await this.model.findActiveRegistrationOtp(email);
-        if (!record || record.attempts >= 5 || sha256(otp) !== record.otp_hash) {
-            if (record) await this.model.incrementRegistrationOtpAttempts(record.id);
-            throw new AppError(400, 'INVALID_OTP', 'Invalid or expired verification code');
+    async completeRegister({ registrationToken, name, phone, password }) {
+        if (!registrationToken) {
+            throw new AppError(400, 'TOKEN_REQUIRED', 'Registration token is required');
         }
 
+        const tokenHash = sha256(registrationToken);
         const passwordHash = await bcrypt.hash(password, 12);
-        const resolvedName = name || email.split('@')[0];
 
         try {
-            const user = await this.model.createUser({
-                name: resolvedName,
-                email,
+            const result = await this.model.registerWithVerifiedToken({
+                tokenHash,
+                name: name || null,
                 phone,
                 passwordHash
             });
-            await this.model.markEmailVerified(user.id);
-            await this.model.consumeRegistrationOtp(record.id);
-            const freshUser = await this.model.findById(user.id);
+
+            if (result.error) {
+                if (result.error === 'EMAIL_EXISTS') {
+                    throw new AppError(409, 'EMAIL_EXISTS', result.message);
+                }
+                throw new AppError(400, result.error, result.message);
+            }
+
+            const freshUser = result.user;
             const tokens = await this.issueTokens(freshUser, false);
             return { user: safeUser(freshUser), ...tokens };
         } catch (err) {
             if (err.code === 'ER_DUP_ENTRY') {
                 throw new AppError(409, 'DUPLICATE_ENTRY', 'Email or phone number is already registered');
             }
-            throw err;
-        }
-    }
-
-    // without direct OTP
-
-    async register(data) {
-        if (await this.model.findByEmail(data.email)) throw new AppError(409, 'EMAIL_EXISTS', 'Email is already registered');
-        const passwordHash = await bcrypt.hash(data.password, 12);
-        try {
-            const user = await this.model.createUser({ ...data, passwordHash });
-            const tokens = await this.issueTokens(user, false);
-            return { user: safeUser(user), ...tokens };
-        } catch (err) {
-            if (err.code === 'ER_DUP_ENTRY') throw new AppError(409, 'DUPLICATE_ENTRY', 'Email or phone number is already registered');
             throw err;
         }
     }
@@ -130,18 +135,27 @@ export class AuthService {
         const providerId = payload.sub;
         const avatarUrl = payload.picture || null;
 
-        // 1. Existing Google user
         let user = await this.model.findByProvider('google', providerId);
 
-        // 2. Existing local email account -> link Google ID & avatar
         if (!user) {
             const existingByEmail = await this.model.findByEmail(email);
             if (existingByEmail) {
-                user = await this.model.linkOAuthProvider(existingByEmail.id, providerId, avatarUrl);
+                // If existing account was registered with email/password (local) or has a password,
+                // do not silently link or overwrite. Reject with 409 Conflict as requested.
+                if (existingByEmail.auth_provider === 'local' || existingByEmail.password_hash) {
+                    throw new AppError(409, 'ACCOUNT_CONFLICT', 'Account already exists. Please sign in with your password');
+                }
+                // If existing account was created via OAuth without a local password, link Google provider safely
+                user = await this.model.linkOAuthProvider(
+                    existingByEmail.id,
+                    existingByEmail.auth_provider || 'google',
+                    providerId,
+                    avatarUrl
+                );
             }
         }
 
-        // 3. Brand new user -> create account
+        // 3. Brand new user -> create account with auth_provider = 'google', phone = NULL
         if (!user) {
             user = await this.model.createOAuthUser({
                 name: payload.name || email.split('@')[0],
@@ -164,11 +178,48 @@ export class AuthService {
         if (!rawToken) throw new AppError(401, 'REFRESH_TOKEN_REQUIRED', 'Refresh token is required');
         const hash = sha256(rawToken);
         const session = await this.model.findRefreshToken(hash);
-        if (!session) throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token is invalid or expired');
-        await this.model.revokeRefreshToken(hash);
+
+        // Token doesn't exist
+        if (!session) {
+            throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token is invalid or expired');
+        }
+
+        // Token Reuse Detection: If token is already revoked, breach detected! Invalidate all sessions.
+        if (session.revoked_at) {
+            await this.model.revokeAllRefreshTokens(session.user_id);
+            throw new AppError(401, 'TOKEN_REUSE_DETECTED', 'Security alert: Refresh token has already been used. Please log in again.');
+        }
+
+        // Expired token check (with UTC date comparison)
+        const now = new Date();
+        const expiresAt = new Date(session.expires_at);
+        if (expiresAt <= now) {
+            await this.model.revokeRefreshToken(hash);
+            throw new AppError(401, 'REFRESH_TOKEN_EXPIRED', 'Refresh token has expired. Please log in again.');
+        }
+
         const user = await this.model.findById(session.user_id);
-        if (!user || user.status !== 'active') throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'Account is not available');
-        return { user: safeUser(user), ...(await this.issueTokens(user, false)) };
+        if (!user || user.status !== 'active') {
+            throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'Account is not available');
+        }
+
+        // Token rotation: generate new refresh token and atomically rotate
+        const newRefreshToken = generateRefreshToken();
+        const days = this.config.jwt.refreshExpiresDays || 30;
+
+        const rotated = await this.model.rotateRefreshToken(hash, sha256(newRefreshToken), days);
+        if (!rotated) {
+            throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Failed to rotate refresh token. Please log in again.');
+        }
+
+        const accessToken = signAccessToken(user, this.config);
+        return {
+            user: safeUser(user),
+            accessToken,
+            refreshToken: newRefreshToken,
+            tokenType: 'Bearer',
+            expiresIn: this.config.jwt.accessExpiresIn || '15m'
+        };
     }
 
     async logout(rawToken) {
@@ -181,9 +232,9 @@ export class AuthService {
         // Avoid account enumeration: return success even when email is unknown.
         if (!user || user.status !== 'active') return { message: 'If the account exists, a verification code has been sent.' };
         const otp = generateOtp();
-        await this.model.createOtp(user.id, sha256(otp), new Date(Date.now() + 5 * 60000));
+        await this.model.createOtp(user.id, sha256(otp), 5);
         try {
-            await sendPasswordResetOtp(user.email, otp);
+            await sendOtpEmail(user.email, otp, 'reset');
         } catch (err) {
             const active = await this.model.findActiveOtp(user.id);
             if (active) await this.model.consumeOtp(active.id);
@@ -206,25 +257,41 @@ export class AuthService {
         if (sha256(otp) !== record.otp_hash) {
             await this.model.incrementOtpAttempts(record.id);
             throw new AppError(400, 'INVALID_OTP', 'Invalid or expired verification code');
-
         }
-        // OTP is checked here for the UI step; reset endpoint verifies it again before changing password.
-        return { verified: true, message: 'Code verified. You can reset your password.' };
+
+        // Consume password reset OTP immediately
+        await this.model.consumeOtp(record.id);
+
+        // Generate secure 10-minute password reset token
+        const resetToken = generateVerificationToken();
+        const tokenHash = sha256(resetToken);
+        const expiresInSeconds = 600; // 10 minutes
+
+        await this.model.createPasswordResetVerification(user.id, user.email, tokenHash, 10);
+
+        return {
+            resetToken,
+            expiresIn: expiresInSeconds
+        };
     }
 
-    async resetPassword({ email, otp, newPassword }) {
-        const user = await this.model.findByEmail(email);
-        if (!user) throw new AppError(400, 'INVALID_OTP', 'Invalid or expired verification code');
-
-        const record = await this.model.findActiveOtp(user.id);
-        if (!record || record.attempts >= 5 || sha256(otp) !== record.otp_hash) {
-            if (record) await this.model.incrementOtpAttempts(record.id);
-            throw new AppError(400, 'INVALID_OTP', 'Invalid or expired verification code');
-
+    async resetPassword({ resetToken, newPassword }) {
+        if (!resetToken) {
+            throw new AppError(400, 'TOKEN_REQUIRED', 'Password reset token is required');
         }
+
+        const tokenHash = sha256(resetToken);
         const hash = await bcrypt.hash(newPassword, 12);
-        await this.model.consumeOtp(record.id);
-        await this.model.updatePassword(user.id, hash);
+
+        const result = await this.model.resetPasswordWithVerifiedToken({
+            tokenHash,
+            passwordHash: hash
+        });
+
+        if (result.error) {
+            throw new AppError(400, result.error, result.message);
+        }
+
         return { message: 'Password reset successfully. Please log in again.' };
     }
 

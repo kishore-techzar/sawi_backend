@@ -29,7 +29,8 @@ const config = {
     },
     jwt: {
         accessSecret: process.env.JWT_ACCESS_SECRET,
-        expiresIn: process.env.JWT_EXPIRES_IN || '1d',
+        accessExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
+        refreshExpiresDays: Number(process.env.REFRESH_TOKEN_EXPIRES_DAYS) || 30,
     },
 };
 

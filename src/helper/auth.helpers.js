@@ -4,9 +4,11 @@ import jwt from 'jsonwebtoken';
 export const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 export const generateOtp = () => crypto.randomInt(10000, 100000).toString();
 export const generateRefreshToken = () => crypto.randomBytes(48).toString('hex');
+export const generateVerificationToken = () => crypto.randomBytes(32).toString('hex');
 export const signAccessToken = (user, config) => jwt.sign(
-    { sub: String(user.id), type: 'user' }, config.jwt.accessSecret,
-    { expiresIn: config.jwt.accessExpiresIn || '2h', issuer: 'sawi-api', audience: 'sawi-mobile' }
+    { sub: String(user.id), type: 'user', token_version: user.token_version ?? 1 },
+    config.jwt.accessSecret,
+    { expiresIn: config.jwt.accessExpiresIn || '15m', issuer: 'sawi-api', audience: 'sawi-mobile' }
 );
 
 export const safeUser = (user) => ({

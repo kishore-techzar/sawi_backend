@@ -17,6 +17,7 @@ const pool = mysql.createPool({
   enableKeepAlive: true,
   keepAliveInitialDelay: 0,
   timezone: '+00:00',
+  initSql: "SET time_zone = '+00:00';",
 });
 
 /**

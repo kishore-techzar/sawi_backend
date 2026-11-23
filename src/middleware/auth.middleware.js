@@ -106,7 +106,14 @@ export const authenticateUser = ({ pool, config }) => async (req, _res, next) =>
 
         const user = await new AuthModel(pool).findById(payload.sub);
         if (!user || user.status !== 'active') {
-            throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'Account is not available');
+            throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'Account is suspended or unavailable');
+        }
+
+        // Instant suspension check: verify token_version matches DB
+        const tokenVersion = payload.token_version ?? 1;
+        const currentVersion = user.token_version ?? 1;
+        if (tokenVersion !== currentVersion) {
+            throw new AppError(401, 'TOKEN_REVOKED', 'Session has been invalidated. Please log in again.');
         }
 
         req.user = user;

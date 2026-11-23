@@ -13,8 +13,7 @@ export const verifyRegisterOtpSchema = z.object({
 });
 
 export const completeRegisterSchema = z.object({
-    email,
-    otp: z.string().regex(/^\d{5}$/, 'OTP must be a 5-digit code'),
+    registrationToken: z.string().trim().min(32, 'Registration token is required'),
     name: z.string().trim().min(2).max(120).optional(),
     phone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/, 'Use international format, e.g. +971501234567'),
     password,
@@ -29,8 +28,11 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({ email, password: z.string().min(1).max(72), rememberMe: z.boolean().optional().default(false) });
 export const forgotSchema = z.object({ email });
 export const verifyOtpSchema = z.object({ email, otp: z.string().regex(/^\d{5}$/) });
-export const resetSchema = z.object({ email, otp: z.string().regex(/^\d{5}$/), newPassword: password, confirmPassword: z.string() })
-    .refine(v => v.newPassword === v.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match' });
+export const resetSchema = z.object({
+    resetToken: z.string().trim().min(32, 'Reset token is required'),
+    newPassword: password,
+    confirmPassword: z.string()
+}).refine(v => v.newPassword === v.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match' });
 
 
 // For Social media login

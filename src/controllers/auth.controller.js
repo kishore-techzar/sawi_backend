@@ -15,13 +15,23 @@ export const createAuthController = ({ pool, config }) => {
         refresh: wrap(req => service.refresh(req.body.refreshToken)),
         logout: wrap(req => service.logout(req.body.refreshToken)),
         forgotPassword: wrap(req => service.forgotPassword(req.body.email)),
-        verifyOtp: wrap(req => service.verifyOtp(req.body.email, req.body.otp)),
+        verifyOtp: async (req, res, next) => {
+            try {
+                const data = await service.verifyOtp(req.body.email, req.body.otp);
+                res.status(200).json({ success: true, message: 'OTP verified successfully', data });
+            } catch (err) { next(err); }
+        },
         resetPassword: wrap(req => service.resetPassword(req.body)),
         me: wrap(req => service.me(req.user.id)),
 
         // register with OTP
         sendRegisterOtp: wrap(req => service.sendRegisterOtp(req.body.email)),
-        verifyRegisterOtp: wrap(req => service.verifyRegisterOtp(req.body.email, req.body.otp)),
+        verifyRegisterOtp: async (req, res, next) => {
+            try {
+                const data = await service.verifyRegisterOtp(req.body.email, req.body.otp);
+                res.status(200).json({ success: true, message: 'Email verified successfully', data });
+            } catch (err) { next(err); }
+        },
         completeRegister: wrap(req => service.completeRegister(req.body)),
     };
 };

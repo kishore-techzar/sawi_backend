@@ -8,6 +8,7 @@ import adminAuthRoutes from './routes/admin.auth.routes.js';
 import roleRoutes from './routes/role.routes.js';
 import categoryRoutes from './routes/category.routes.js';
 import userAuthRoutes from './routes/auth.routes.js';
+import adminUserRoutes from './routes/user.routes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { AppError } from './utils/AppError.js';
 
@@ -33,6 +34,8 @@ v1Router.use('/admins', adminAuthRoutes);
 v1Router.use('/roles', roleRoutes);
 
 v1Router.use('/categories', categoryRoutes);
+
+v1Router.use('/admin/users', adminUserRoutes);
 
 app.use('/api/v1/auth', userAuthRoutes({ pool, config }));
 
