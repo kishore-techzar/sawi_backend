@@ -117,7 +117,7 @@ export const getUserCompleteDetailsModel = async (userId) => {
             p.lat,
             p.lng,
             p.address_line1,
-            p.address_line2,
+            p.address_line2
          FROM users u
          LEFT JOIN user_profiles p ON p.user_id = u.id
          WHERE u.id = ?
@@ -168,7 +168,7 @@ export const suspendUserModel = async (userId, adminId, reason) => {
     try {
         await connection.beginTransaction();
 
-        // 1. Increment token_version to invalidate JWTs, mark status suspended
+        // Increment token_version to invalidate JWTs, mark status suspended
         const [r] = await connection.execute(
             `UPDATE users
              SET status = 'suspended',
@@ -185,7 +185,7 @@ export const suspendUserModel = async (userId, adminId, reason) => {
             return null;
         }
 
-        // 2. Revoke all refresh tokens
+        // Revoke all refresh tokens
         await connection.execute(
             `UPDATE user_refresh_tokens
              SET revoked_at = UTC_TIMESTAMP()

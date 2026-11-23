@@ -1,7 +1,6 @@
 import bcrypt from 'bcrypt';
 import { AuthModel } from '../models/auth.model.js';
 import { generateOtp, generateRefreshToken, generateVerificationToken, sha256, signAccessToken, safeUser } from '../helper/auth.helpers.js';
-// import { sendPasswordResetOtp } from '../services/email.service.js';
 import { sendOtpEmail } from '../services/email.service.js';
 import { AppError } from '../utils/AppError.js';
 
@@ -11,16 +10,27 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 export class AuthService {
     constructor({ pool, config }) { this.pool = pool; this.model = new AuthModel(pool); this.config = config; }
 
+
     async issueTokens(user, rememberMe = false) {
         const accessToken = signAccessToken(user, this.config);
+
         const refreshToken = generateRefreshToken();
-        const days = rememberMe ? (this.config.jwt.refreshExpiresDays || 30) : 7;
-        await this.model.saveRefreshToken(user.id, sha256(refreshToken), days);
+
+        const days = rememberMe
+            ? this.config.jwt.userRememberMeExpiresDays
+            : this.config.jwt.userRefreshExpiresDays;
+
+        await this.model.saveRefreshToken(
+            user.id,
+            sha256(refreshToken),
+            days
+        );
+
         return {
             accessToken,
             refreshToken,
             tokenType: 'Bearer',
-            expiresIn: this.config.jwt.accessExpiresIn || '15m'
+            expiresIn: this.config.jwt.userAccessExpiresIn || '15m'
         };
     }
 
@@ -204,21 +214,31 @@ export class AuthService {
         }
 
         // Token rotation: generate new refresh token and atomically rotate
+        // Token rotation: preserve the original session expiry
         const newRefreshToken = generateRefreshToken();
-        const days = this.config.jwt.refreshExpiresDays || 30;
 
-        const rotated = await this.model.rotateRefreshToken(hash, sha256(newRefreshToken), days);
+        const rotated = await this.model.rotateRefreshToken(
+            hash,
+            sha256(newRefreshToken),
+            session.expires_at
+        );
+
         if (!rotated) {
-            throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Failed to rotate refresh token. Please log in again.');
+            throw new AppError(
+                401,
+                'INVALID_REFRESH_TOKEN',
+                'Failed to rotate refresh token. Please log in again.'
+            );
         }
 
         const accessToken = signAccessToken(user, this.config);
+
         return {
             user: safeUser(user),
             accessToken,
             refreshToken: newRefreshToken,
             tokenType: 'Bearer',
-            expiresIn: this.config.jwt.accessExpiresIn || '15m'
+            expiresIn: this.config.jwt.userAccessExpiresIn || '15m'
         };
     }
 

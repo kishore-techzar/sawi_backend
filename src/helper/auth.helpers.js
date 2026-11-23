@@ -8,7 +8,7 @@ export const generateVerificationToken = () => crypto.randomBytes(32).toString('
 export const signAccessToken = (user, config) => jwt.sign(
     { sub: String(user.id), type: 'user', token_version: user.token_version ?? 1 },
     config.jwt.accessSecret,
-    { expiresIn: config.jwt.accessExpiresIn || '15m', issuer: 'sawi-api', audience: 'sawi-mobile' }
+    { expiresIn: config.jwt.userAccessExpiresIn || '15m', issuer: 'sawi-api', audience: 'sawi-mobile' }
 );
 
 export const safeUser = (user) => ({

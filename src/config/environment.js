@@ -27,10 +27,36 @@ const config = {
         email: process.env.SUPER_ADMIN_EMAIL || 'admin@sawi.ae',
         password: process.env.SUPER_ADMIN_PASSWORD,
     },
+    // jwt: {
+    //     accessSecret: process.env.JWT_ACCESS_SECRET,
+    //     accessExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
+    //     refreshExpiresDays: Number(process.env.REFRESH_TOKEN_EXPIRES_DAYS) || 30,
+    // },
     jwt: {
         accessSecret: process.env.JWT_ACCESS_SECRET,
-        accessExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
-        refreshExpiresDays: Number(process.env.REFRESH_TOKEN_EXPIRES_DAYS) || 30,
+
+        // Admin
+        adminAccessExpiresIn:
+            process.env.ADMIN_JWT_ACCESS_EXPIRES_IN || '15m',
+
+        adminRefreshExpiresHours:
+            Number(process.env.ADMIN_REFRESH_TOKEN_EXPIRES_HOURS) || 8,
+
+        adminIdleTimeoutMinutes:
+            Number(process.env.ADMIN_IDLE_TIMEOUT_MINUTES) || 30,
+
+        adminAbsoluteSessionHours:
+            Number(process.env.ADMIN_ABSOLUTE_SESSION_HOURS) || 12,
+
+        // User
+        userAccessExpiresIn:
+            process.env.USER_JWT_ACCESS_EXPIRES_IN || '15m',
+
+        userRefreshExpiresDays:
+            Number(process.env.USER_REFRESH_TOKEN_EXPIRES_DAYS) || 30,
+
+        userRememberMeExpiresDays:
+            Number(process.env.USER_REMEMBER_ME_EXPIRES_DAYS) || 90,
     },
 };
 

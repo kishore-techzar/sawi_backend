@@ -95,7 +95,9 @@ export const login = async (req, res, next) => {
                 name: admin.name,
             },
             config.jwt.accessSecret,
-            { expiresIn: config.jwt.expiresIn }
+            {
+                expiresIn: config.jwt.adminAccessExpiresIn
+            }
         );
 
         const adminProfile = {
