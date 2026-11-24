@@ -1,0 +1,263 @@
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import sharp from 'sharp';
+import pool from '../config/database.js';
+import { AppError } from '../utils/AppError.js';
+
+export class ProfileService {
+    /**
+     * 1. Upload Avatar (Sharp WebP conversion + user-scoped storage)
+     */
+    async uploadAvatar(userId, fileBuffer) {
+        if (!fileBuffer) {
+            throw new AppError(400, 'FILE_REQUIRED', 'Avatar image file is required');
+        }
+
+        const uploadsDir = path.join(process.cwd(), 'uploads', 'avatars');
+        if (!fs.existsSync(uploadsDir)) {
+            fs.mkdirSync(uploadsDir, { recursive: true });
+        }
+
+        const randomSuffix = crypto.randomBytes(6).toString('hex');
+        const fileName = `avatar-user-${userId}-${Date.now()}-${randomSuffix}.webp`;
+        const filePath = path.join(uploadsDir, fileName);
+
+        // Resize and optimize to WebP
+        await sharp(fileBuffer)
+            .resize(500, 500, {
+                fit: 'cover',
+                position: 'center',
+            })
+            .webp({ quality: 80 })
+            .toFile(filePath);
+
+        const avatarUrl = `/uploads/avatars/${fileName}`;
+
+        return {
+            avatar_key: fileName,
+            avatar_url: avatarUrl,
+        };
+    }
+
+    /**
+     * 2. Get User Profile
+     */
+    async getProfile(userId) {
+        const query = `
+            SELECT 
+                u.id,
+                u.name AS account_name,
+                u.email,
+                u.phone,
+                u.status,
+                u.profile_completed_at,
+                up.display_name,
+                up.date_of_birth,
+                up.avatar_url,
+                up.emirate,
+                up.city,
+                up.area_name,
+                up.lat,
+                up.lng,
+                up.address_line1,
+                up.address_line2,
+                up.created_at,
+                up.updated_at
+            FROM users u
+            LEFT JOIN user_profiles up ON up.user_id = u.id
+            WHERE u.id = ?
+            LIMIT 1
+        `;
+
+        const [rows] = await pool.query(query, [userId]);
+        if (!rows.length) {
+            throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+        }
+
+        return rows[0];
+    }
+
+    /**
+     * 3. Create Profile (Initial Step 3 completion)
+     * Enforces: Profile can only be completed ONCE.
+     */
+    async createProfile(userId, profileData) {
+        const connection = await pool.getConnection();
+        await connection.beginTransaction();
+
+        try {
+            // Check if profile is already completed
+            const [users] = await connection.query(
+                `SELECT profile_completed_at FROM users WHERE id = ? FOR UPDATE`,
+                [userId]
+            );
+
+            if (!users.length) {
+                throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+            }
+
+            if (users[0].profile_completed_at) {
+                throw new AppError(
+                    409,
+                    'PROFILE_ALREADY_COMPLETED',
+                    'Profile has already been completed. Use PATCH to update.'
+                );
+            }
+
+            const {
+                display_name,
+                date_of_birth,
+                avatar_url,
+                avatar_key,
+                area_name,
+                lat,
+                lng,
+                emirate = null,
+                city = null,
+                address_line1 = null,
+                address_line2 = null,
+            } = profileData;
+
+            // Resolve final avatar URL
+            let finalAvatarUrl = avatar_url || null;
+            if (!finalAvatarUrl && avatar_key) {
+                finalAvatarUrl = `/uploads/avatars/${avatar_key}`;
+            }
+
+            // Insert into user_profiles
+            const insertProfileSql = `
+                INSERT INTO user_profiles (
+                    user_id,
+                    display_name,
+                    date_of_birth,
+                    avatar_url,
+                    emirate,
+                    city,
+                    area_name,
+                    lat,
+                    lng,
+                    address_line1,
+                    address_line2
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    display_name = VALUES(display_name),
+                    date_of_birth = VALUES(date_of_birth),
+                    avatar_url = VALUES(avatar_url),
+                    emirate = VALUES(emirate),
+                    city = VALUES(city),
+                    area_name = VALUES(area_name),
+                    lat = VALUES(lat),
+                    lng = VALUES(lng),
+                    address_line1 = VALUES(address_line1),
+                    address_line2 = VALUES(address_line2)
+            `;
+
+            await connection.query(insertProfileSql, [
+                userId,
+                display_name,
+                date_of_birth,
+                finalAvatarUrl,
+                emirate,
+                city,
+                area_name,
+                lat,
+                lng,
+                address_line1,
+                address_line2,
+            ]);
+
+            // Mark user profile as completed
+            await connection.query(
+                `UPDATE users SET profile_completed_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
+                [userId]
+            );
+
+            await connection.commit();
+
+            return this.getProfile(userId);
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
+        }
+    }
+
+    /**
+     * 4. Update Profile (Edit Profile)
+     * Strictly disallows date_of_birth modification!
+     */
+    async updateProfile(userId, updateData) {
+        // Verify user profile exists
+        const currentProfile = await this.getProfile(userId);
+
+        const {
+            display_name,
+            avatar_url,
+            avatar_key,
+            area_name,
+            lat,
+            lng,
+            emirate,
+            city,
+            address_line1,
+            address_line2,
+        } = updateData;
+
+        let finalAvatarUrl = avatar_url;
+        if (avatar_key) {
+            finalAvatarUrl = `/uploads/avatars/${avatar_key}`;
+        }
+
+        const fields = [];
+        const values = [];
+
+        if (display_name !== undefined) {
+            fields.push('display_name = ?');
+            values.push(display_name);
+        }
+        if (finalAvatarUrl !== undefined) {
+            fields.push('avatar_url = ?');
+            values.push(finalAvatarUrl);
+        }
+        if (area_name !== undefined) {
+            fields.push('area_name = ?');
+            values.push(area_name);
+        }
+        if (lat !== undefined) {
+            fields.push('lat = ?');
+            values.push(lat);
+        }
+        if (lng !== undefined) {
+            fields.push('lng = ?');
+            values.push(lng);
+        }
+        if (emirate !== undefined) {
+            fields.push('emirate = ?');
+            values.push(emirate);
+        }
+        if (city !== undefined) {
+            fields.push('city = ?');
+            values.push(city);
+        }
+        if (address_line1 !== undefined) {
+            fields.push('address_line1 = ?');
+            values.push(address_line1);
+        }
+        if (address_line2 !== undefined) {
+            fields.push('address_line2 = ?');
+            values.push(address_line2);
+        }
+
+        if (fields.length > 0) {
+            values.push(userId);
+            const updateSql = `UPDATE user_profiles SET ${fields.join(', ')} WHERE user_id = ?`;
+            await pool.query(updateSql, values);
+        }
+
+        return this.getProfile(userId);
+    }
+}
+
+export const profileService = new ProfileService();

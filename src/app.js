@@ -11,6 +11,7 @@ import userAuthRoutes from './routes/auth.routes.js';
 import adminUserRoutes from './routes/user.routes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { AppError } from './utils/AppError.js';
+import profileRoutes from './routes/profile.route.js';
 
 const app = express();
 
@@ -38,6 +39,8 @@ v1Router.use('/categories', categoryRoutes);
 v1Router.use('/admin/users', adminUserRoutes);
 
 app.use('/api/v1/auth', userAuthRoutes({ pool, config }));
+
+app.use('/api/v1/me',profileRoutes({pool,config}));
 
 app.use('/api/v1', v1Router);
 

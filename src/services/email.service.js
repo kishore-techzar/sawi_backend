@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+ import nodemailer from 'nodemailer';
 
 const transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST,
@@ -7,6 +7,9 @@ const transporter = nodemailer.createTransport({
     auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASSWORD
+    },
+    tls: {
+        rejectUnauthorized: false
     }
 });
 
