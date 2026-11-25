@@ -16,9 +16,6 @@ export const validate = (schema) => async (req, res, next) => {
             params: req.params,
         });
 
-        // Reassign sanitized, parsed, and coerced values to Express request
-        // Note: In Express 5, req.query is a getter-only property on the prototype,
-        // so we use Object.defineProperty to override it cleanly on the request instance.
         if (parsed.body !== undefined) req.body = parsed.body;
         if (parsed.query !== undefined) {
             Object.defineProperty(req, 'query', {
@@ -41,7 +38,6 @@ export const validate = (schema) => async (req, res, next) => {
     } catch (error) {
         if (error instanceof ZodError) {
             const details = error.issues.map((issue) => {
-                // Remove the top-level container ('body', 'query', 'params') for clean client-facing field names
                 const field = issue.path.length > 1 ? issue.path.slice(1).join('.') : issue.path.join('.');
                 return {
                     field,
@@ -49,11 +45,17 @@ export const validate = (schema) => async (req, res, next) => {
                 };
             });
 
+            // Send the actual error message(s) instead of a generic fallback
+            const exactMessage =
+                details.length === 1
+                    ? details[0].message
+                    : details.map((d) => d.message).join(', ');
+
             return next(
                 new AppError(
                     400,
                     'VALIDATION_ERROR',
-                    details.length === 1 ? details[0].message : 'Request validation failed',
+                    exactMessage,
                     details
                 )
             );
@@ -64,4 +66,3 @@ export const validate = (schema) => async (req, res, next) => {
 };
 
 export default validate;
-
