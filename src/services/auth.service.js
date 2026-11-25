@@ -264,7 +264,7 @@ export class AuthService {
                 'Unable to send verification email. Please try again later.'
             );
         }
-        return { message: 'If the account exists, a verification code has been sent.' };
+        return { message: 'If an account exists with this email, a verification code has been sent.' };
     }
 
     async verifyOtp(email, otp) {
@@ -301,11 +301,30 @@ export class AuthService {
         }
 
         const tokenHash = sha256(resetToken);
+
+        const verification = await this.model.findValidPasswordResetVerification(tokenHash);
+        if (!verification) {
+            throw new AppError(400, 'INVALID_RESET_TOKEN', 'Invalid or expired password reset token');
+        }
+
+        const user = await this.model.findByIdWithPassword(verification.user_id);
+        if (!user || user.status !== 'active') {
+            throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+        }
+
+        if (user.password_hash && (await bcrypt.compare(newPassword, user.password_hash))) {
+            throw new AppError(
+                400,
+                'SAME_PASSWORD',
+                'New password must be different from your current password'
+            );
+        }
+
         const hash = await bcrypt.hash(newPassword, 12);
 
         const result = await this.model.resetPasswordWithVerifiedToken({
             tokenHash,
-            passwordHash: hash
+            passwordHash: hash,
         });
 
         if (result.error) {

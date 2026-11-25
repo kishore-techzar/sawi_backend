@@ -200,6 +200,28 @@ export class AuthModel {
         return rows[0] || null;
     }
 
+    async findValidPasswordResetVerification(tokenHash) {
+        const [rows] = await this.pool.execute(
+            `SELECT id, user_id, email, expires_at, consumed_at
+         FROM password_reset_verifications
+         WHERE token_hash = ?
+           AND consumed_at IS NULL
+           AND expires_at > UTC_TIMESTAMP()
+         LIMIT 1`,
+            [tokenHash]
+        );
+        return rows[0] || null;
+    }
+
+    async findByIdWithPassword(id) {
+        const [rows] = await this.pool.execute(
+            `SELECT id, password_hash, status
+         FROM users WHERE id = ? LIMIT 1`,
+            [id]
+        );
+        return rows[0] || null;
+    }
+
     async findByProvider(provider, providerId) {
         const [rows] = await this.pool.execute(
             `SELECT * FROM users
