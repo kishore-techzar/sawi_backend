@@ -115,12 +115,37 @@ export class AuthService {
         }
     }
 
+    // async login({ email, password, rememberMe }) {
+    //     const user = await this.model.findByEmail(email);
+    //     if (!user || !user.password_hash || !(await bcrypt.compare(password, user.password_hash)))
+    //         throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
+    //     if (user.status !== 'active') throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'This account is not available');
+    //     await this.model.updateLastLogin(user.id);
+    //     return { user: safeUser(user), ...(await this.issueTokens(user, rememberMe)) };
+    // }
+
     async login({ email, password, rememberMe }) {
         const user = await this.model.findByEmail(email);
-        // Same response for unknown email and wrong password.
-        if (!user || !user.password_hash || !(await bcrypt.compare(password, user.password_hash)))
+        if (!user) {
             throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
-        if (user.status !== 'active') throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'This account is not available');
+        }
+
+        if (user.auth_provider === 'google' || !user.password_hash) {
+            throw new AppError(
+                400,
+                'USE_GOOGLE_SIGN_IN',
+                'You are signed in with Google. Please continue with Google.'
+            );
+        }
+
+        if (!(await bcrypt.compare(password, user.password_hash))) {
+            throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
+        }
+
+        if (user.status !== 'active') {
+            throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'This account is not available');
+        }
+
         await this.model.updateLastLogin(user.id);
         return { user: safeUser(user), ...(await this.issueTokens(user, rememberMe)) };
     }
@@ -213,8 +238,7 @@ export class AuthService {
             throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'Account is not available');
         }
 
-        // Token rotation: generate new refresh token and atomically rotate
-        // Token rotation: preserve the original session expiry
+        // Token rotation: generate new refresh token ,atomically rotate and preserve the original session expiry
         const newRefreshToken = generateRefreshToken();
 
         const rotated = await this.model.rotateRefreshToken(
@@ -249,10 +273,18 @@ export class AuthService {
 
     async forgotPassword(email) {
         const user = await this.model.findByEmail(email);
-        // Avoid account enumeration: return success even when email is unknown.
-        if (!user || user.status !== 'active') return { message: 'If the account exists, a verification code has been sent.' };
+
+        if (!user) {
+            throw new AppError(404, 'EMAIL_NOT_FOUND', 'Email not found. Please sign up.');
+        }
+
+        if (user.status !== 'active') {
+            throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'This account is not available.');
+        }
+
         const otp = generateOtp();
         await this.model.createOtp(user.id, sha256(otp), 5);
+
         try {
             await sendOtpEmail(user.email, otp, 'reset');
         } catch (err) {
@@ -264,7 +296,8 @@ export class AuthService {
                 'Unable to send verification email. Please try again later.'
             );
         }
-        return { message: 'If an account exists with this email, a verification code has been sent.' };
+
+        return { message: 'Verification code has been sent to your email.' };
     }
 
     async verifyOtp(email, otp) {

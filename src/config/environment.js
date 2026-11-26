@@ -27,11 +27,6 @@ const config = {
         email: process.env.SUPER_ADMIN_EMAIL || 'admin@sawi.ae',
         password: process.env.SUPER_ADMIN_PASSWORD,
     },
-    // jwt: {
-    //     accessSecret: process.env.JWT_ACCESS_SECRET,
-    //     accessExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
-    //     refreshExpiresDays: Number(process.env.REFRESH_TOKEN_EXPIRES_DAYS) || 30,
-    // },
     jwt: {
         accessSecret: process.env.JWT_ACCESS_SECRET,
 

@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import path from 'path';
 import pool from './config/database.js';
 import config from './config/environment.js';
@@ -12,8 +13,15 @@ import adminUserRoutes from './routes/user.routes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { AppError } from './utils/AppError.js';
 import profileRoutes from './routes/profile.route.js';
+// import listingRoutes from './routes/listing.routes.js';
+import { generalApiLimiter } from './middleware/rateLimiter.js';
 
 const app = express();
+
+// Needed if behind a reverse proxy (Nginx, Cloudflare, ngrok, etc.) so req.ip is accurate
+app.set('trust proxy', 1);
+
+app.use(helmet());
 
 app.use(
     cors({
@@ -25,6 +33,9 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 app.use('/api', healthRoutes);
+
+// Apply general rate limit before v1 routes
+app.use('/api/v1', generalApiLimiter);
 
 const v1Router = express.Router();
 
@@ -40,7 +51,9 @@ v1Router.use('/admin/users', adminUserRoutes);
 
 app.use('/api/v1/auth', userAuthRoutes({ pool, config }));
 
-app.use('/api/v1/me',profileRoutes({pool,config}));
+app.use('/api/v1/me', profileRoutes({ pool, config }));
+
+// app.use('/api/v1/listings', listingRoutes({ pool, config }));
 
 app.use('/api/v1', v1Router);
 
