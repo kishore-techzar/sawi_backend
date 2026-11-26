@@ -2,24 +2,11 @@ import { Router } from 'express';
 import { createProfileController } from '../controllers/profile.controller.js';
 import { authenticateUser } from '../middleware/auth.middleware.js';
 import { uploadAvatar } from '../middleware/upload.middleware.js';
+import { validate } from '../middleware/validate.js';
 import {
     createProfileSchema,
     updateProfileSchema,
 } from '../validators/profile.validator.js';
-
-const validate = (schema) => (req, _res, next) => {
-    const result = schema.safeParse(req.body);
-    if (!result.success) {
-        return next(
-            Object.assign(new Error('Validation failed'), {
-                statusCode: 422,
-                details: result.error.flatten(),
-            })
-        );
-    }
-    req.body = result.data;
-    next();
-};
 
 export default function profileRoutes({ pool, config }) {
     const router = Router();
