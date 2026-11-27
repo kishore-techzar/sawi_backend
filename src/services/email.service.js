@@ -1,4 +1,6 @@
- import nodemailer from 'nodemailer';
+import fs from 'fs';
+import path from 'path';
+import nodemailer from 'nodemailer';
 
 const transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST,
@@ -13,16 +15,19 @@ const transporter = nodemailer.createTransport({
     }
 });
 
+// Local logo path inside D:\SAWI\sawi_backend\uploads
+const LOGO_FILE_PATH = path.join(process.cwd(), 'uploads', 'branding/Sawi_logo.png');
+
 const OTP_TEMPLATES = {
     register: {
         subject: 'SAWI - Verify Your Email OTP',
-        heading: 'SAWI Account Verification',
-        intro: 'Use the verification code below to verify your email and complete your SAWI registration:'
+        heading: 'Verify Your Email Address',
+        intro: 'Welcome to SAWI! Use the verification code below to complete your registration:'
     },
     reset: {
         subject: 'SAWI - Password Reset OTP',
-        heading: 'SAWI Password Reset',
-        intro: 'Use the verification code below to reset your SAWI password:'
+        heading: 'Reset Your Password',
+        intro: 'We received a request to reset your SAWI account password. Use the verification code below:'
     }
 };
 
@@ -33,19 +38,101 @@ export async function sendOtpEmail(to, otp, purpose = 'reset') {
         }
 
         const tpl = OTP_TEMPLATES[purpose] || OTP_TEMPLATES.reset;
+        const hasLogoFile = fs.existsSync(LOGO_FILE_PATH);
+        const year = new Date().getFullYear();
 
-        return await transporter.sendMail({
-            from: process.env.MAIL_FROM || process.env.SMTP_USER,
+        const headerLogo = hasLogoFile
+            ? `<img src="cid:sawi-logo" alt="SAWI" width="136" style="display:block;width:136px;height:auto;border:0;outline:none;text-decoration:none;" />`
+            : `<span style="font-size:20px;font-weight:800;letter-spacing:2px;color:#FACC15;">SAWI</span>`;
+
+        const html = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${tpl.subject}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F4F6F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F4F6F8;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #E5E7EB;">
+          
+          <!-- Compact Header for Yellow Logo -->
+          <tr>
+            <td style="padding:14px 24px;background-color:#111827;border-bottom:1px solid #1F2937;">
+              ${headerLogo}
+            </td>
+          </tr>
+
+          <!-- Main Body -->
+          <tr>
+            <td style="padding:28px 32px;">
+              <h2 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#111827;">
+                ${tpl.heading}
+              </h2>
+              <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#4B5563;">
+                ${tpl.intro}
+              </p>
+
+              <!-- OTP Box -->
+              <div style="margin:0 0 22px;padding:16px;background-color:#F8FAFC;border:1px dashed #0F766E;border-radius:8px;text-align:center;">
+                <span style="font-size:32px;font-weight:700;letter-spacing:8px;color:#0F766E;font-family:'Courier New',monospace;">
+                  ${otp}
+                </span>
+              </div>
+
+              <p style="margin:0 0 8px;font-size:14px;color:#374151;">
+                This code will expire in <strong>5 minutes</strong>.
+              </p>
+              <p style="margin:0;font-size:13px;line-height:1.5;color:#6B7280;">
+                If you did not request this code, please ignore this email or contact our support team. Never share this OTP with anyone.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Professional Footer -->
+          <tr>
+            <td style="padding:18px 32px;background-color:#F9FAFB;border-top:1px solid #E5E7EB;">
+              <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#111827;">
+                From Team SAWI
+              </p>
+              <p style="margin:0 0 12px;font-size:12px;color:#6B7280;">
+                SAWI UAE Marketplace • Buy &amp; Sell Locally with Confidence
+              </p>
+              <p style="margin:0;font-size:11px;color:#9CA3AF;">
+                &copy; ${year} SAWI. All rights reserved. This is an automated message, please do not reply directly.
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+        const mailOptions = {
+            from: process.env.MAIL_FROM || `"SAWI" <${process.env.SMTP_USER}>`,
             to,
             subject: tpl.subject,
-            text: `${tpl.heading}: Your SAWI verification code is ${otp}. It expires in 5 minutes.`,
-            html: `
-                <h2>${tpl.heading}</h2>
-                <p>${tpl.intro}</p>
-                <h1>${otp}</h1>
-                <p>Your verification code expires in 5 minutes.</p>
-            `
-        });
+            text: `${tpl.heading}: Your SAWI verification code is ${otp}. It expires in 5 minutes.\n\nFrom Team SAWI`,
+            html
+        };
+
+        if (hasLogoFile) {
+            mailOptions.attachments = [
+                {
+                    filename: 'sawi-logo.png',
+                    path: LOGO_FILE_PATH,
+                    cid: 'sawi-logo'
+                }
+            ];
+        }
+
+        return await transporter.sendMail(mailOptions);
     } catch (error) {
         console.error('[EMAIL ERROR]', {
             message: error.message,
@@ -56,7 +143,3 @@ export async function sendOtpEmail(to, otp, purpose = 'reset') {
         throw error;
     }
 }
-
-// export async function sendPasswordResetOtp(to, otp) {
-//     return sendOtpEmail(to, otp, 'reset');
-// }
