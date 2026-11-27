@@ -61,7 +61,7 @@ export async function sendOtpEmail(to, otp, purpose = 'reset') {
           
           <!-- Compact Header for Yellow Logo -->
           <tr>
-            <td style="padding:14px 24px;background-color:#111827;border-bottom:1px solid #1F2937;">
+            <td style="padding:14px 24px;background-color:#46050D;border-bottom:1px solid #1F2937;">
               ${headerLogo}
             </td>
           </tr>
@@ -77,8 +77,8 @@ export async function sendOtpEmail(to, otp, purpose = 'reset') {
               </p>
 
               <!-- OTP Box -->
-              <div style="margin:0 0 22px;padding:16px;background-color:#F8FAFC;border:1px dashed #0F766E;border-radius:8px;text-align:center;">
-                <span style="font-size:32px;font-weight:700;letter-spacing:8px;color:#0F766E;font-family:'Courier New',monospace;">
+              <div style="margin:0 0 22px;padding:16px;background-color:#F8FAFC;border:1px dashed #46050D;border-radius:8px;text-align:center;">
+                <span style="font-size:32px;font-weight:700;letter-spacing:8px;color:#46050D;font-family:'Courier New',monospace;">
                   ${otp}
                 </span>
               </div>
