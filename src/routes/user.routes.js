@@ -37,18 +37,18 @@ router.get('/:id', requirePermission('user.view'), getUserById);
  */
 router.post('/:id/warnings', requirePermission('user.update'), warnUser);
 
-/**
+/**ok d
  * @route   POST /api/v1/admin/users/:id/suspension
  * @desc    Suspend user with reason (instantly invalidates JWT sessions)
  * @access  Private (Permission: user.delete)
  */
-router.post('/:id/suspension', requirePermission('user.delete'), suspendUser);
+router.post('/:id/suspend-user', requirePermission('user.delete'), suspendUser);
 
 /**
  * @route   DELETE /api/v1/admin/users/:id/suspension
  * @desc    Reinstate (un-suspend) user
  * @access  Private (Permission: user.delete)
  */
-router.delete('/:id/suspension', requirePermission('user.delete'), reinstateUser);
+router.delete('/:id/reinstate-user', requirePermission('user.delete'), reinstateUser);
 
 export default router;

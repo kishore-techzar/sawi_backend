@@ -66,13 +66,44 @@ export const listUsersModel = async ({
             u.last_login_at,
             u.created_at,
             u.updated_at,
+            p.display_name,
             p.emirate,
             p.city,
             p.area_name,
             p.lat,
-            p.lng
+            p.lng,
+            COALESCE(l_stats.live_posts_count, 0) AS live_posts_count,
+            COALESCE(l_stats.sold_posts_count, 0) AS sold_posts_count,
+            COALESCE(l_stats.total_posts_count, 0) AS total_posts_count,
+            ROUND(COALESCE(r_stats.avg_rating, 0), 1) AS avg_rating,
+            COALESCE(r_stats.reviews_count, 0) AS reviews_count,
+            COALESCE(rep_stats.reports_count, 0) AS reports_count
          FROM users u
          LEFT JOIN user_profiles p ON p.user_id = u.id
+         LEFT JOIN (
+            SELECT 
+                user_id,
+                COUNT(*) AS total_posts_count,
+                SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS live_posts_count,
+                SUM(CASE WHEN status = 'sold' THEN 1 ELSE 0 END) AS sold_posts_count
+            FROM listings
+            GROUP BY user_id
+         ) l_stats ON l_stats.user_id = u.id
+         LEFT JOIN (
+            SELECT 
+                seller_id,
+                AVG(rating) AS avg_rating,
+                COUNT(*) AS reviews_count
+            FROM user_reviews
+            GROUP BY seller_id
+         ) r_stats ON r_stats.seller_id = u.id
+         LEFT JOIN (
+            SELECT 
+                reported_user_id,
+                COUNT(*) AS reports_count
+            FROM reported_content
+            GROUP BY reported_user_id
+         ) rep_stats ON rep_stats.reported_user_id = u.id
          ${whereClause}
          ORDER BY u.${safeSortBy} ${safeSortOrder}
          LIMIT ? OFFSET ?`,
@@ -111,23 +142,76 @@ export const getUserCompleteDetailsModel = async (userId) => {
             u.last_login_at,
             u.created_at,
             u.updated_at,
+            p.display_name,
             p.emirate,
             p.city,
             p.area_name,
             p.lat,
             p.lng,
             p.address_line1,
-            p.address_line2
+            p.address_line2,
+            COALESCE(l_stats.live_posts_count, 0) AS live_posts_count,
+            COALESCE(l_stats.sold_posts_count, 0) AS sold_posts_count,
+            COALESCE(l_stats.total_posts_count, 0) AS total_posts_count,
+            ROUND(COALESCE(r_stats.avg_rating, 0), 1) AS avg_rating,
+            COALESCE(r_stats.reviews_count, 0) AS reviews_count,
+            COALESCE(rep_stats.reports_count, 0) AS reports_against_user
          FROM users u
          LEFT JOIN user_profiles p ON p.user_id = u.id
+         LEFT JOIN (
+            SELECT 
+                user_id,
+                COUNT(*) AS total_posts_count,
+                SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS live_posts_count,
+                SUM(CASE WHEN status = 'sold' THEN 1 ELSE 0 END) AS sold_posts_count
+            FROM listings
+            WHERE user_id = ?
+            GROUP BY user_id
+         ) l_stats ON l_stats.user_id = u.id
+         LEFT JOIN (
+            SELECT 
+                seller_id,
+                AVG(rating) AS avg_rating,
+                COUNT(*) AS reviews_count
+            FROM user_reviews
+            WHERE seller_id = ?
+            GROUP BY seller_id
+         ) r_stats ON r_stats.seller_id = u.id
+         LEFT JOIN (
+            SELECT 
+                reported_user_id,
+                COUNT(*) AS reports_count
+            FROM reported_content
+            WHERE reported_user_id = ?
+            GROUP BY reported_user_id
+         ) rep_stats ON rep_stats.reported_user_id = u.id
          WHERE u.id = ?
          LIMIT 1`,
-        [userId]
+        [userId, userId, userId, userId]
     );
 
     if (userRows.length === 0) return null;
 
     const user = userRows[0];
+
+    // Fetch latest posts for this user (matches Client Figma "LATEST POSTS" drawer section)
+    const [latestPosts] = await pool.query(
+        `SELECT 
+            l.id,
+            l.title,
+            l.price,
+            l.currency,
+            l.status,
+            l.created_at,
+            (SELECT li.image_url FROM listing_images li WHERE li.listing_id = l.id ORDER BY li.is_primary DESC, li.display_order ASC LIMIT 1) AS primary_image
+         FROM listings l
+         WHERE l.user_id = ?
+         ORDER BY l.created_at DESC
+         LIMIT 5`,
+        [userId]
+    );
+
+    user.latest_posts = latestPosts;
 
     // Fetch warnings history
     const [warnings] = await pool.execute(

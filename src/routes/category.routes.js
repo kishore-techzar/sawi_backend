@@ -21,6 +21,16 @@ import {
     categoryParamSchema, categoryQuerySchema, createCategorySchema, updateCategorySchema, toggleCategoryStatusSchema,
     hideCategorySchema,
 } from '../validators/category.validator.js';
+import {
+    getCategoryAttributesAdmin,
+    createCategoryAttribute,
+    updateCategoryAttribute,
+    deleteCategoryAttribute,
+} from '../controllers/categoryAttribute.controller.js';
+import {
+    createAttributeSchema,
+    updateAttributeSchema,
+} from '../validators/categoryAttribute.validator.js';
 
 const router = express.Router();
 
@@ -78,6 +88,14 @@ router.patch('/:id/unhide', authenticateAdmin, requirePermission('category.updat
  * @desc    Delete category and cascade delete its subcategories
  */
 router.delete('/:id', authenticateAdmin, requirePermission('category.delete'), validate(categoryParamSchema), deleteCategory);
+
+/**
+ * Dynamic Category Attributes (Form Fields) Management
+ */
+router.get('/:id/attributes', authenticateAdmin, getCategoryAttributesAdmin);
+router.post('/:id/attributes', authenticateAdmin, requirePermission('category.update'), validate(createAttributeSchema), createCategoryAttribute);
+router.put('/:id/attributes/:attrId', authenticateAdmin, requirePermission('category.update'), validate(updateAttributeSchema), updateCategoryAttribute);
+router.delete('/:id/attributes/:attrId', authenticateAdmin, requirePermission('category.update'), deleteCategoryAttribute);
 
 /**
  * @route   POST /api/v1/categories/upload-image

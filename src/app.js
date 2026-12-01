@@ -10,10 +10,11 @@ import roleRoutes from './routes/role.routes.js';
 import categoryRoutes from './routes/category.routes.js';
 import userAuthRoutes from './routes/auth.routes.js';
 import adminUserRoutes from './routes/user.routes.js';
+import adminPostRoutes from './routes/adminPost.routes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { AppError } from './utils/AppError.js';
 import profileRoutes from './routes/profile.route.js';
-// import listingRoutes from './routes/listing.routes.js';
+import listingRoutes from './routes/listing.routes.js';
 import { generalApiLimiter } from './middleware/rateLimiter.js';
 
 const app = express();
@@ -48,12 +49,13 @@ v1Router.use('/roles', roleRoutes);
 v1Router.use('/categories', categoryRoutes);
 
 v1Router.use('/admin/users', adminUserRoutes);
+v1Router.use('/admin/posts', adminPostRoutes);
 
 app.use('/api/v1/auth', userAuthRoutes({ pool, config }));
 
 app.use('/api/v1/me', profileRoutes({ pool, config }));
 
-// app.use('/api/v1/listings', listingRoutes({ pool, config }));
+app.use('/api/v1/listings', listingRoutes({ pool, config }));
 
 app.use('/api/v1', v1Router);
 

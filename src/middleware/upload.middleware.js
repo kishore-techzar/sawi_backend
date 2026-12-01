@@ -102,3 +102,21 @@ export const uploadAvatar = (req, res, next) => {
 //     { name: 'images', maxCount: 15 },
 //     { name: 'video', maxCount: 1 }
 // ]);
+
+/**
+ * Listing images upload middleware (Accepts up to 10 images with key 'images')
+ */
+export const uploadListingImages = multer({
+    storage,
+    limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        const allowedTypes = /jpeg|jpg|png|webp|avif/;
+        const extname = allowedTypes.test(file.originalname.toLowerCase());
+        const mimetype = allowedTypes.test(file.mimetype);
+
+        if (extname && mimetype) {
+            return cb(null, true);
+        }
+        cb(new AppError(400, 'INVALID_FILE_TYPE', 'Only image files (JPEG, JPG, PNG, WEBP, AVIF) are allowed!'));
+    },
+}).array('images', 10);
