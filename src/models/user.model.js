@@ -257,7 +257,7 @@ export const suspendUserModel = async (userId, adminId, reason) => {
             `UPDATE users
              SET status = 'suspended',
                  token_version = token_version + 1,
-                 suspended_at = UTC_TIMESTAMP(),
+                 suspended_at = NOW(),
                  suspended_by = ?,
                  suspension_reason = ?
              WHERE id = ?`,
@@ -272,7 +272,7 @@ export const suspendUserModel = async (userId, adminId, reason) => {
         // Revoke all refresh tokens
         await connection.execute(
             `UPDATE user_refresh_tokens
-             SET revoked_at = UTC_TIMESTAMP()
+             SET revoked_at = NOW()
              WHERE user_id = ? AND revoked_at IS NULL`,
             [userId]
         );

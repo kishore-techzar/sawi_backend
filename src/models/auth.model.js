@@ -4,13 +4,13 @@ export class AuthModel {
     async createRegistrationOtp(email, otpHash, expiryMinutes = 5) {
         await this.pool.execute(
             `UPDATE user_registration_otps
-             SET consumed_at = UTC_TIMESTAMP()
+             SET consumed_at = NOW()
              WHERE email = ? AND consumed_at IS NULL`,
             [email]
         );
         await this.pool.execute(
             `INSERT INTO user_registration_otps (email, otp_hash, expires_at)
-             VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))`,
+             VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
             [email, otpHash, expiryMinutes]
         );
     }
@@ -19,7 +19,7 @@ export class AuthModel {
         const [rows] = await this.pool.execute(
             `SELECT id, otp_hash, attempts, verified_at
              FROM user_registration_otps
-             WHERE email = ? AND consumed_at IS NULL AND expires_at > UTC_TIMESTAMP()
+             WHERE email = ? AND consumed_at IS NULL AND expires_at > NOW()
              ORDER BY id DESC LIMIT 1`,
             [email]
         );
@@ -35,21 +35,21 @@ export class AuthModel {
 
     async markRegistrationOtpVerified(id) {
         await this.pool.execute(
-            'UPDATE user_registration_otps SET verified_at = COALESCE(verified_at, UTC_TIMESTAMP()) WHERE id = ?',
+            'UPDATE user_registration_otps SET verified_at = COALESCE(verified_at, NOW()) WHERE id = ?',
             [id]
         );
     }
 
     async consumeRegistrationOtp(id) {
         await this.pool.execute(
-            'UPDATE user_registration_otps SET consumed_at = UTC_TIMESTAMP() WHERE id = ?',
+            'UPDATE user_registration_otps SET consumed_at = NOW() WHERE id = ?',
             [id]
         );
     }
 
     async markEmailVerified(userId) {
         await this.pool.execute(
-            'UPDATE users SET email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id = ?',
+            'UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ?',
             [userId]
         );
     }
@@ -66,13 +66,13 @@ export class AuthModel {
     async createRegistrationVerification(email, tokenHash, expiryMinutes = 10) {
         await this.pool.execute(
             `UPDATE registration_verifications
-             SET consumed_at = UTC_TIMESTAMP()
+             SET consumed_at = NOW()
              WHERE email = ? AND consumed_at IS NULL`,
             [email]
         );
         await this.pool.execute(
             `INSERT INTO registration_verifications (email, token_hash, expires_at)
-             VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))`,
+             VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
             [email, tokenHash, expiryMinutes]
         );
     }
@@ -104,7 +104,7 @@ export class AuthModel {
 
             // Expiry check in UTC
             const [checkExpiry] = await connection.execute(
-                `SELECT (UTC_TIMESTAMP() > ?) AS is_expired`,
+                `SELECT (NOW() > ?) AS is_expired`,
                 [verification.expires_at]
             );
             if (checkExpiry[0]?.is_expired) {
@@ -125,16 +125,16 @@ export class AuthModel {
             // If name is not provided, derive default from email prefix (e.g. john from john.doe@example.com)
             const resolvedName = (name && name.trim()) ? name.trim() : verification.email.split('@')[0];
 
-            // Create user with email_verified_at = UTC_TIMESTAMP()
+            // Create user with email_verified_at = NOW()
             const [r] = await connection.execute(
                 `INSERT INTO users (name, email, phone, password_hash, auth_provider, email_verified_at)
-                 VALUES (?, ?, ?, ?, 'local', UTC_TIMESTAMP())`,
+                 VALUES (?, ?, ?, ?, 'local', NOW())`,
                 [resolvedName, verification.email, phone, passwordHash]
             );
 
             // Mark token as consumed atomically
             await connection.execute(
-                'UPDATE registration_verifications SET consumed_at = UTC_TIMESTAMP() WHERE id = ?',
+                'UPDATE registration_verifications SET consumed_at = NOW() WHERE id = ?',
                 [verification.id]
             );
 
@@ -161,12 +161,12 @@ export class AuthModel {
 
             const [r] = await connection.execute(
                 `INSERT INTO users (name, email, phone, password_hash, auth_provider, email_verified_at)
-                 VALUES (?, ?, ?, ?, 'local', UTC_TIMESTAMP())`,
+                 VALUES (?, ?, ?, ?, 'local', NOW())`,
                 [name, email, phone, passwordHash]
             );
 
             await connection.execute(
-                'UPDATE user_registration_otps SET consumed_at = UTC_TIMESTAMP() WHERE id = ?',
+                'UPDATE user_registration_otps SET consumed_at = NOW() WHERE id = ?',
                 [otpId]
             );
 
@@ -206,7 +206,7 @@ export class AuthModel {
          FROM password_reset_verifications
          WHERE token_hash = ?
            AND consumed_at IS NULL
-           AND expires_at > UTC_TIMESTAMP()
+           AND expires_at > NOW()
          LIMIT 1`,
             [tokenHash]
         );
@@ -236,7 +236,7 @@ export class AuthModel {
     async createOAuthUser({ name, email, authProvider, providerId, avatarUrl = null }) {
         const [r] = await this.pool.execute(
             `INSERT INTO users (name, email, auth_provider, provider_id, avatar_url, email_verified_at)
-             VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())`,
+             VALUES (?, ?, ?, ?, ?, NOW())`,
             [name, email, authProvider, providerId, avatarUrl]
         );
         return this.findById(r.insertId);
@@ -248,7 +248,7 @@ export class AuthModel {
              SET auth_provider = ?,
                  provider_id = COALESCE(provider_id, ?),
                  avatar_url = COALESCE(avatar_url, ?),
-                 email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP())
+                 email_verified_at = COALESCE(email_verified_at, NOW())
              WHERE id = ?`,
             [authProvider, providerId, avatarUrl, userId]
         );
@@ -256,12 +256,12 @@ export class AuthModel {
     }
 
     async updateLastLogin(id) {
-        await this.pool.execute('UPDATE users SET last_login_at = UTC_TIMESTAMP() WHERE id = ?', [id]);
+        await this.pool.execute('UPDATE users SET last_login_at = NOW() WHERE id = ?', [id]);
     }
 
     async saveRefreshToken(userId, tokenHash, expiryDays = 30) {
         await this.pool.execute(
-            'INSERT INTO user_refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY))',
+            'INSERT INTO user_refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))',
             [userId, tokenHash, expiryDays]
         );
     }
@@ -272,7 +272,7 @@ export class AuthModel {
             await connection.beginTransaction();
 
             const [result] = await connection.execute(
-                'UPDATE user_refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE token_hash = ? AND revoked_at IS NULL',
+                'UPDATE user_refresh_tokens SET revoked_at = NOW() WHERE token_hash = ? AND revoked_at IS NULL',
                 [oldHash]
             );
 
@@ -289,7 +289,7 @@ export class AuthModel {
             const userId = rows[0]?.user_id;
 
             await connection.execute(
-                'INSERT INTO user_refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY))',
+                'INSERT INTO user_refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))',
                 [userId, newHash, expiryDays]
             );
 
@@ -314,22 +314,22 @@ export class AuthModel {
 
     async revokeRefreshToken(hash) {
         await this.pool.execute(
-            'UPDATE user_refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE token_hash = ? AND revoked_at IS NULL',
+            'UPDATE user_refresh_tokens SET revoked_at = NOW() WHERE token_hash = ? AND revoked_at IS NULL',
             [hash]
         );
     }
 
     async revokeAllRefreshTokens(userId) {
         await this.pool.execute(
-            'UPDATE user_refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND revoked_at IS NULL',
+            'UPDATE user_refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL',
             [userId]
         );
     }
 
     async createOtp(userId, otpHash, expiryMinutes = 5) {
-        await this.pool.execute('UPDATE user_password_otps SET consumed_at = UTC_TIMESTAMP() WHERE user_id = ? AND consumed_at IS NULL', [userId]);
+        await this.pool.execute('UPDATE user_password_otps SET consumed_at = NOW() WHERE user_id = ? AND consumed_at IS NULL', [userId]);
         await this.pool.execute(
-            'INSERT INTO user_password_otps (user_id, otp_hash, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))',
+            'INSERT INTO user_password_otps (user_id, otp_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))',
             [userId, otpHash, expiryMinutes]
         );
     }
@@ -337,7 +337,7 @@ export class AuthModel {
     async findActiveOtp(userId) {
         const [rows] = await this.pool.execute(
             `SELECT id, otp_hash, attempts FROM user_password_otps
-             WHERE user_id = ? AND consumed_at IS NULL AND expires_at > UTC_TIMESTAMP()
+             WHERE user_id = ? AND consumed_at IS NULL AND expires_at > NOW()
              ORDER BY id DESC LIMIT 1`,
             [userId]
         );
@@ -349,19 +349,19 @@ export class AuthModel {
     }
 
     async consumeOtp(id) {
-        await this.pool.execute('UPDATE user_password_otps SET consumed_at = UTC_TIMESTAMP() WHERE id = ?', [id]);
+        await this.pool.execute('UPDATE user_password_otps SET consumed_at = NOW() WHERE id = ?', [id]);
     }
 
     async createPasswordResetVerification(userId, email, tokenHash, expiryMinutes = 10) {
         await this.pool.execute(
             `UPDATE password_reset_verifications
-             SET consumed_at = UTC_TIMESTAMP()
+             SET consumed_at = NOW()
              WHERE user_id = ? AND consumed_at IS NULL`,
             [userId]
         );
         await this.pool.execute(
             `INSERT INTO password_reset_verifications (user_id, email, token_hash, expires_at)
-             VALUES (?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))`,
+             VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
             [userId, email, tokenHash, expiryMinutes]
         );
     }
@@ -392,7 +392,7 @@ export class AuthModel {
             }
 
             const [checkExpiry] = await connection.execute(
-                `SELECT (UTC_TIMESTAMP() > ?) AS is_expired`,
+                `SELECT (NOW() > ?) AS is_expired`,
                 [verification.expires_at]
             );
             if (checkExpiry[0]?.is_expired) {
@@ -408,13 +408,13 @@ export class AuthModel {
 
             // Invalidate all active refresh tokens for the user
             await connection.execute(
-                'UPDATE user_refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND revoked_at IS NULL',
+                'UPDATE user_refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL',
                 [verification.user_id]
             );
 
             // Mark token as consumed
             await connection.execute(
-                'UPDATE password_reset_verifications SET consumed_at = UTC_TIMESTAMP() WHERE id = ?',
+                'UPDATE password_reset_verifications SET consumed_at = NOW() WHERE id = ?',
                 [verification.id]
             );
 

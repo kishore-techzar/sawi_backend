@@ -5,6 +5,7 @@ import config from './environment.js';
  * MySQL Connection Pool
  * Manages reusable database connections using native async/await promises
  */
+
 const pool = mysql.createPool({
   host: config.db.host,
   port: config.db.port,
@@ -16,8 +17,11 @@ const pool = mysql.createPool({
   queueLimit: 0,
   enableKeepAlive: true,
   keepAliveInitialDelay: 0,
-  timezone: '+00:00',
-  initSql: "SET time_zone = '+00:00';",
+  timezone: '+05:30',
+});
+
+pool.on('connection', (connection) => {
+  connection.query("SET time_zone = '+05:30'");
 });
 
 /**

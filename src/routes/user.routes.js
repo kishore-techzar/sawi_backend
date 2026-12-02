@@ -4,6 +4,7 @@ import {
     getUserById,
     warnUser,
     suspendUser,
+    getSuspensionReasons,
     reinstateUser
 } from '../controllers/user.controller.js';
 import { authenticateAdmin } from '../middleware/auth.middleware.js';
@@ -24,13 +25,6 @@ router.use(authenticateAdmin);
 router.get('/', requirePermission('user.view'), getUsers);
 
 /**
- * @route   GET /api/v1/admin/users/:id
- * @desc    Get user complete details
- * @access  Private (Permission: user.view)
- */
-router.get('/:id', requirePermission('user.view'), getUserById);
-
-/**
  * @route   POST /api/v1/admin/users/:id/warnings
  * @desc    Send / record user warning
  * @access  Private (Permission: user.update)
@@ -42,6 +36,16 @@ router.post('/:id/warnings', requirePermission('user.update'), warnUser);
  * @desc    Suspend user with reason (instantly invalidates JWT sessions)
  * @access  Private (Permission: user.delete)
  */
+
+router.get('/suspension-reasons', requirePermission('user.view'), getSuspensionReasons);
+
+/**
+ * @route   GET /api/v1/admin/users/:id
+ * @desc    Get user complete details
+ * @access  Private (Permission: user.view)
+ */
+router.get('/:id', requirePermission('user.view'), getUserById);
+
 router.post('/:id/suspend-user', requirePermission('user.delete'), suspendUser);
 
 /**

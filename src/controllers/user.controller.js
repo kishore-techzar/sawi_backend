@@ -78,17 +78,93 @@ export const warnUser = async (req, res, next) => {
     }
 };
 
+export const SUSPENSION_REASONS = [
+    'Spam or scam activity',
+    'Fraudulent or misleading listings',
+    'Fake or duplicate account',
+    'Harassment or abusive behaviour',
+    'Prohibited or illegal items',
+    'Misuse of the platform',
+    'Repeated violation of community guidelines',
+    'Impersonation or identity misuse',
+    'Other',
+];
+
 /**
- * POST /api/v1/admin/users/:id/suspension
+ * GET /api/v1/admin/users/suspension-reasons
+ * Returns standard predefined suspension reasons for Admin UI dropdown
+ */
+export const getSuspensionReasons = async (_req, res, next) => {
+    try {
+        return sendSuccess(
+            res,
+            { reasons: SUSPENSION_REASONS },
+            'Suspension reasons retrieved successfully',
+            200
+        );
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * POST /api/v1/admin/users/:id/suspend-user
  * Suspend user with reason and increment token_version for instant logout
  */
+// export const suspendUser = async (req, res, next) => {
+//     try {
+//         const { id } = req.params;
+//         const { reason } = req.body;
+
+//         if (!reason || !reason.trim()) {
+//             throw new AppError(400, 'REASON_REQUIRED', 'Suspension reason is required');
+//         }
+
+//         const user = await getUserCompleteDetailsModel(id);
+//         if (!user) {
+//             throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+//         }
+
+//         if (user.status === 'suspended') {
+//             throw new AppError(400, 'ALREADY_SUSPENDED', 'User is already suspended');
+//         }
+
+//         await suspendUserModel(id, req.admin.id, reason.trim());
+
+//         return sendSuccess(
+//             res,
+//             { userId: Number(id), status: 'suspended', reason: reason.trim() },
+//             'User suspended successfully and all active sessions invalidated',
+//             200
+//         );
+//     } catch (error) {
+//         next(error);
+//     }
+// };
+
+
+// For multi values with others
 export const suspendUser = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const { reason } = req.body;
+        const { reason, customReason } = req.body || {};
 
-        if (!reason || !reason.trim()) {
+        if (!reason || typeof reason !== 'string' || !reason.trim()) {
             throw new AppError(400, 'REASON_REQUIRED', 'Suspension reason is required');
+        }
+
+        let finalReason = reason.trim();
+
+        // If admin selected "Other", require customReason text
+        if (finalReason.toLowerCase() === 'other') {
+            if (!customReason || typeof customReason !== 'string' || !customReason.trim()) {
+                throw new AppError(
+                    400,
+                    'CUSTOM_REASON_REQUIRED',
+                    'Please provide a custom reason when "Other" is selected'
+                );
+            }
+            finalReason = customReason.trim();
         }
 
         const user = await getUserCompleteDetailsModel(id);
@@ -100,11 +176,11 @@ export const suspendUser = async (req, res, next) => {
             throw new AppError(400, 'ALREADY_SUSPENDED', 'User is already suspended');
         }
 
-        await suspendUserModel(id, req.admin.id, reason.trim());
+        await suspendUserModel(id, req.admin.id, finalReason);
 
         return sendSuccess(
             res,
-            { userId: Number(id), status: 'suspended', reason: reason.trim() },
+            { userId: Number(id), status: 'suspended', reason: finalReason },
             'User suspended successfully and all active sessions invalidated',
             200
         );

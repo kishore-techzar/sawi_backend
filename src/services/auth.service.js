@@ -7,9 +7,21 @@ import { AppError } from '../utils/AppError.js';
 import { OAuth2Client } from 'google-auth-library';
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
+const assertAccountActive = (user) => {
+    if (user.status === 'suspended') {
+        const message = user.suspension_reason
+            ? `Your account is suspended. Reason: ${user.suspension_reason}`
+            : 'Your account is suspended. Please contact support.';
+        throw new AppError(403, 'ACCOUNT_SUSPENDED', message);
+    }
+
+    if (user.status !== 'active') {
+        throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'This account is not available');
+    }
+};
+
 export class AuthService {
     constructor({ pool, config }) { this.pool = pool; this.model = new AuthModel(pool); this.config = config; }
-
 
     async issueTokens(user, rememberMe = false) {
         const accessToken = signAccessToken(user, this.config);
@@ -115,15 +127,6 @@ export class AuthService {
         }
     }
 
-    // async login({ email, password, rememberMe }) {
-    //     const user = await this.model.findByEmail(email);
-    //     if (!user || !user.password_hash || !(await bcrypt.compare(password, user.password_hash)))
-    //         throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
-    //     if (user.status !== 'active') throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'This account is not available');
-    //     await this.model.updateLastLogin(user.id);
-    //     return { user: safeUser(user), ...(await this.issueTokens(user, rememberMe)) };
-    // }
-
     async login({ email, password, rememberMe }) {
         const user = await this.model.findByEmail(email);
         if (!user) {
@@ -141,6 +144,8 @@ export class AuthService {
         if (!(await bcrypt.compare(password, user.password_hash))) {
             throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
         }
+
+        assertAccountActive(user);
 
         if (user.status !== 'active') {
             throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'This account is not available');
@@ -172,11 +177,11 @@ export class AuthService {
 
         let user = await this.model.findByProvider('google', providerId);
 
+        assertAccountActive(user);
+
         if (!user) {
             const existingByEmail = await this.model.findByEmail(email);
             if (existingByEmail) {
-                // If existing account was registered with email/password (local) or has a password,
-                // do not silently link or overwrite. Reject with 409 Conflict as requested.
                 if (existingByEmail.auth_provider === 'local' || existingByEmail.password_hash) {
                     throw new AppError(409, 'ACCOUNT_CONFLICT', 'Account already exists. Please sign in with your password');
                 }
