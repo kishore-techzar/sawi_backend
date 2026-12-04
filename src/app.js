@@ -22,7 +22,11 @@ const app = express();
 // Needed if behind a reverse proxy (Nginx, Cloudflare, ngrok, etc.) so req.ip is accurate
 app.set('trust proxy', 1);
 
-app.use(helmet());
+app.use(
+    helmet({
+        crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+);
 
 app.use(
     cors({

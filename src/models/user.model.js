@@ -52,10 +52,10 @@ export const listUsersModel = async ({
     const [rows] = await pool.execute(
         `SELECT 
             u.id,
-            u.name,
+            COALESCE(p.display_name, u.name) AS name,
             u.email,
             u.phone,
-            u.avatar_url,
+            COALESCE(p.avatar_url, u.avatar_url) AS avatar_url,
             u.auth_provider,
             u.status,
             u.token_version,
@@ -128,10 +128,10 @@ export const getUserCompleteDetailsModel = async (userId) => {
     const [userRows] = await pool.execute(
         `SELECT 
             u.id,
-            u.name,
+            COALESCE(p.display_name, u.name) AS name,
             u.email,
             u.phone,
-            u.avatar_url,
+            COALESCE(p.avatar_url, u.avatar_url) AS avatar_url,
             u.auth_provider,
             u.status,
             u.token_version,

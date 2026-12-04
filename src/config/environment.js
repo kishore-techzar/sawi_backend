@@ -14,7 +14,7 @@ const config = {
     port: process.env.PORT || 5000,
     nodeEnv: process.env.NODE_ENV || 'production',
     devTestIp: process.env.DEV_TEST_IP || '',
-    adminPanelUrl: process.env.ADMIN_PANEL_URL || 'http://localhost:5173',
+    adminPanelUrl: (process.env.ADMIN_PANEL_URL || 'http://localhost:5173').split(',').map(u => u.trim()).filter(Boolean),
     db: {
         host: process.env.DB_HOST || 'localhost',
         port: Number(process.env.DB_PORT) || 3306,

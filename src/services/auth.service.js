@@ -163,7 +163,8 @@ export class AuthService {
                 audience: process.env.GOOGLE_CLIENT_ID
             });
             payload = ticket.getPayload();
-        } catch {
+        } catch (err) {
+            console.error('Google token verification failed:', err.message);
             throw new AppError(401, 'INVALID_GOOGLE_TOKEN', 'Invalid or expired Google token');
         }
 
@@ -176,8 +177,6 @@ export class AuthService {
         const avatarUrl = payload.picture || null;
 
         let user = await this.model.findByProvider('google', providerId);
-
-        assertAccountActive(user);
 
         if (!user) {
             const existingByEmail = await this.model.findByEmail(email);
@@ -206,9 +205,7 @@ export class AuthService {
             });
         }
 
-        if (user.status !== 'active') {
-            throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'This account is not available');
-        }
+        assertAccountActive(user);
 
         await this.model.updateLastLogin(user.id);
         return { user: safeUser(user), ...(await this.issueTokens(user, rememberMe)) };
