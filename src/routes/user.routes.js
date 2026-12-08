@@ -5,7 +5,9 @@ import {
     warnUser,
     suspendUser,
     getSuspensionReasons,
-    reinstateUser
+    reinstateUser,
+    getReinstateRequests,
+    reviewReinstateRequest
 } from '../controllers/user.controller.js';
 import { authenticateAdmin } from '../middleware/auth.middleware.js';
 import { requirePermission } from '../middleware/requirePermission.js';
@@ -25,34 +27,18 @@ router.use(authenticateAdmin);
 router.get('/', requirePermission('user.view'), getUsers);
 
 /**
- * @route   POST /api/v1/admin/users/:id/warnings
- * @desc    Send / record user warning
- * @access  Private (Permission: user.update)
+ * Static routes MUST come BEFORE '/:id'
  */
-router.post('/:id/warnings', requirePermission('user.update'), warnUser);
-
-/**ok d
- * @route   POST /api/v1/admin/users/:id/suspension
- * @desc    Suspend user with reason (instantly invalidates JWT sessions)
- * @access  Private (Permission: user.delete)
- */
-
 router.get('/suspension-reasons', requirePermission('user.view'), getSuspensionReasons);
+router.get('/reinstate-requests', requirePermission('user.view'), getReinstateRequests);
+router.post('/reinstate-requests/:requestId/review', requirePermission('user.delete'), reviewReinstateRequest);
 
 /**
- * @route   GET /api/v1/admin/users/:id
- * @desc    Get user complete details
- * @access  Private (Permission: user.view)
+ * Dynamic ':id' routes
  */
 router.get('/:id', requirePermission('user.view'), getUserById);
-
+router.post('/:id/warnings', requirePermission('user.update'), warnUser);
 router.post('/:id/suspend-user', requirePermission('user.delete'), suspendUser);
-
-/**
- * @route   DELETE /api/v1/admin/users/:id/suspension
- * @desc    Reinstate (un-suspend) user
- * @access  Private (Permission: user.delete)
- */
 router.delete('/:id/reinstate-user', requirePermission('user.delete'), reinstateUser);
 
 export default router;

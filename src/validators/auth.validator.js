@@ -86,15 +86,14 @@ export const verifyOtpSchema = z.object({
     otp,
 });
 
-export const resetSchema = z
-    .object({
-        resetToken: z
-            .string({ required_error: 'Reset token is required' })
-            .trim()
-            .min(32, 'Reset token is required'),
-        newPassword: password,
-        confirmPassword: z.string({ required_error: 'Confirm password is required' }),
-    })
+export const resetSchema = z.object({
+    resetToken: z
+        .string({ required_error: 'Reset token is required' })
+        .trim()
+        .min(32, 'Reset token is required'),
+    newPassword: password,
+    confirmPassword: z.string({ required_error: 'Confirm password is required' }),
+})
     .refine((v) => v.newPassword === v.confirmPassword, {
         path: ['confirmPassword'],
         message: 'Passwords do not match',
@@ -106,4 +105,14 @@ export const googleAuthSchema = z.object({
         .string({ required_error: 'Google ID token is required' })
         .min(10, 'Google ID token is required'),
     rememberMe: z.boolean().optional().default(true),
+});
+
+// User flow reinstateRequestSchema
+export const reinstateRequestSchema = z.object({
+    email,
+    message: z
+        .string({ required_error: 'Message is required' })
+        .trim()
+        .min(10, 'Please provide at least 10 characters explaining your request')
+        .max(1000, 'Message must not exceed 1000 characters'),
 });

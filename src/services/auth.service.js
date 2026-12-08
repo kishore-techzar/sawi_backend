@@ -374,4 +374,37 @@ export class AuthService {
         if (!user || user.status !== 'active') throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
         return safeUser(user);
     }
+
+    // user flow reinstate
+    async requestReinstatement({ email, message }) {
+        const user = await this.model.findByEmail(email);
+        if (!user) {
+            throw new AppError(404, 'USER_NOT_FOUND', 'No account found with this email');
+        }
+
+        if (user.status !== 'suspended') {
+            throw new AppError(400, 'ACCOUNT_NOT_SUSPENDED', 'This account is not currently suspended');
+        }
+
+        const pending = await this.model.findPendingReinstateRequest(user.id);
+        if (pending) {
+            throw new AppError(
+                409,
+                'REQUEST_ALREADY_PENDING',
+                'Your reinstatement request is already under review. Please allow 24–48 hours.'
+            );
+        }
+
+        const requestId = await this.model.createReinstateRequest({
+            userId: user.id,
+            email: user.email,
+            message,
+        });
+
+        return {
+            requestId,
+            estimatedReviewTime: '24–48 hours',
+            message: 'Reinstatement request submitted. Our team will review it within 1–2 business days.',
+        };
+    }
 }
