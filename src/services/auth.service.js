@@ -128,10 +128,10 @@ export class AuthService {
     }
 
     async login({ email, password, rememberMe }) {
-        const user = await this.model.findByEmail(email);
-        if (!user) {
-            throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
-        }
+       const user = await this.model.findByEmail(email);
+if (!user) {
+    throw new AppError(404, 'ACCOUNT_NOT_FOUND', 'No account found with this email. Please sign up.');
+}
 
         if (user.auth_provider === 'google' || !user.password_hash) {
             throw new AppError(
