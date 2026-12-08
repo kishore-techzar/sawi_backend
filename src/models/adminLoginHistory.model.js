@@ -41,15 +41,24 @@ export const createAdminLoginHistory = async ({
     return result.insertId;
 };
 
-export const getAdminLoginHistoryByAdminId = async (adminId, limit = 25) => {
-    const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 100);
+export const getAdminLoginHistoryByAdminId = async (adminId, limit = 10, offset = 0) => {
+    const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 100);
+    const safeOffset = Math.max(Number(offset) || 0, 0);
+
+    const [[{ total }]] = await pool.execute(
+        `SELECT COUNT(*) AS total
+         FROM admin_login_history
+         WHERE admin_id = ?`,
+        [adminId]
+    );
+
     const [rows] = await pool.execute(
         `SELECT id, admin_id, ip_address, user_agent, status, failure_reason, logged_in_at
          FROM admin_login_history
          WHERE admin_id = ?
          ORDER BY logged_in_at DESC, id DESC
-         LIMIT ${safeLimit}`,
+         LIMIT ${safeLimit} OFFSET ${safeOffset}`,
         [adminId]
     );
-    return rows;
+    return { rows, total: Number(total) || 0 };
 };

@@ -26,16 +26,54 @@ const getClientMeta = (req) => {
     return { ipAddress, userAgent };
 };
 
+// For testing
+const formatIstTimestamp = (value) => {
+    if (!value) return null;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+    }).formatToParts(date);
+
+    const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+    return `${map.year}-${map.month}-${map.day} ${map.hour}:${map.minute}:${map.second}`;
+};
+
 export const getLoginHistory = async (req, res, next) => {
     try {
         const adminId = req.admin?.id;
-        const limit = req.query.limit || 25;
-        const history = await getAdminLoginHistoryByAdminId(adminId, limit);
+        const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+        const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
+        const offset = (page - 1) * limit;
+
+        const { rows, total } = await getAdminLoginHistoryByAdminId(adminId, limit, offset);
+        const totalPages = Math.max(Math.ceil(total / limit), 1);
+
+        const history = rows.map((row) => ({
+            ...row,
+            logged_in_at_ist: formatIstTimestamp(row.logged_in_at),
+        }));
 
         return res.status(200).json({
             success: true,
             message: 'Login history retrieved successfully',
-            data: { history },
+            data: {
+                history,
+                pagination: {
+                    page,
+                    limit,
+                    total,
+                    totalPages,
+                },
+            },
         });
     } catch (error) {
         next(error);
