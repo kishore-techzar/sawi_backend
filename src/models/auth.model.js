@@ -193,7 +193,7 @@ export class AuthModel {
 
     async findById(id) {
         const [rows] = await this.pool.execute(
-            `SELECT id, name, email, phone, avatar_url, auth_provider, status, token_version, email_verified_at, created_at
+            `SELECT id, name, email, phone, avatar_url, auth_provider, status, token_version, email_verified_at, profile_completed_at, created_at
              FROM users WHERE id = ? LIMIT 1`,
             [id]
         );

@@ -18,5 +18,6 @@ export const safeUser = (user) => ({
     phone: user.phone,
     avatar_url: user.avatar_url || null,
     auth_provider: user.auth_provider,
-    status: user.status
+    status: user.status,
+    profile_completed: Boolean(user.profile_completed_at)
 });
