@@ -5,7 +5,9 @@ import {
     getUserCompleteDetailsModel,
     addUserWarningModel,
     suspendUserModel,
-    reinstateUserModel
+    reinstateUserModel,
+    listReinstateRequestsModel,
+    reviewReinstateRequestModel
 } from '../models/user.model.js';
 
 /**
@@ -107,43 +109,6 @@ export const getSuspensionReasons = async (_req, res, next) => {
     }
 };
 
-/**
- * POST /api/v1/admin/users/:id/suspend-user
- * Suspend user with reason and increment token_version for instant logout
- */
-// export const suspendUser = async (req, res, next) => {
-//     try {
-//         const { id } = req.params;
-//         const { reason } = req.body;
-
-//         if (!reason || !reason.trim()) {
-//             throw new AppError(400, 'REASON_REQUIRED', 'Suspension reason is required');
-//         }
-
-//         const user = await getUserCompleteDetailsModel(id);
-//         if (!user) {
-//             throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
-//         }
-
-//         if (user.status === 'suspended') {
-//             throw new AppError(400, 'ALREADY_SUSPENDED', 'User is already suspended');
-//         }
-
-//         await suspendUserModel(id, req.admin.id, reason.trim());
-
-//         return sendSuccess(
-//             res,
-//             { userId: Number(id), status: 'suspended', reason: reason.trim() },
-//             'User suspended successfully and all active sessions invalidated',
-//             200
-//         );
-//     } catch (error) {
-//         next(error);
-//     }
-// };
-
-
-// For multi values with others
 export const suspendUser = async (req, res, next) => {
     try {
         const { id } = req.params;
@@ -211,6 +176,50 @@ export const reinstateUser = async (req, res, next) => {
             res,
             { userId: Number(id), status: 'active' },
             'User reinstated successfully',
+            200
+        );
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Admin Flow for reinstate
+export const getReinstateRequests = async (req, res, next) => {
+    try {
+        const { status = 'pending', page, limit } = req.query;
+        const result = await listReinstateRequestsModel({ status, page, limit });
+        return sendSuccess(res, result, 'Reinstatement requests retrieved successfully', 200);
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const reviewReinstateRequest = async (req, res, next) => {
+    try {
+        const { requestId } = req.params;
+        const { action, adminNote } = req.body || {};
+
+        if (!['approve', 'reject'].includes(action)) {
+            throw new AppError(400, 'INVALID_ACTION', 'Action must be either "approve" or "reject"');
+        }
+
+        const result = await reviewReinstateRequestModel({
+            requestId,
+            action,
+            adminId: req.admin.id,
+            adminNote: adminNote?.trim() || null,
+        });
+
+        if (result.error) {
+            throw new AppError(result.error === 'NOT_FOUND' ? 404 : 400, result.error, result.message);
+        }
+
+        return sendSuccess(
+            res,
+            result,
+            action === 'approve'
+                ? 'Reinstatement approved and user account activated'
+                : 'Reinstatement request rejected',
             200
         );
     } catch (error) {

@@ -302,3 +302,120 @@ export const reinstateUserModel = async (userId) => {
     );
     return r.affectedRows > 0;
 };
+
+// User flow reinstate model
+export const listReinstateRequestsModel = async ({ status = 'pending', page = 1, limit = 10 }) => {
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 10));
+    const offset = (pageNum - 1) * limitNum;
+
+    const conditions = [];
+    const params = [];
+
+    if (status && status.trim()) {
+        conditions.push('rr.status = ?');
+        params.push(status.trim());
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const [countRows] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM user_reinstate_requests rr ${whereClause}`,
+        params
+    );
+    const total = countRows[0]?.total || 0;
+
+    const [rows] = await pool.execute(
+        `SELECT
+            rr.id,
+            rr.user_id,
+            rr.email,
+            rr.message,
+            rr.status,
+            rr.admin_id,
+            rr.admin_note,
+            rr.reviewed_at,
+            rr.created_at,
+            u.name AS user_name,
+            u.avatar_url AS user_avatar,
+            u.status AS user_status,
+            u.suspension_reason,
+            u.suspended_at,
+            a.name AS reviewed_by_name
+         FROM user_reinstate_requests rr
+         INNER JOIN users u ON u.id = rr.user_id
+         LEFT JOIN admins a ON a.id = rr.admin_id
+         ${whereClause}
+         ORDER BY rr.created_at DESC
+         LIMIT ? OFFSET ?`,
+        [...params, String(limitNum), String(offset)]
+    );
+
+    return {
+        requests: rows,
+        pagination: {
+            page: pageNum,
+            limit: limitNum,
+            total,
+            totalPages: Math.ceil(total / limitNum) || 1,
+        },
+    };
+};
+
+export const reviewReinstateRequestModel = async ({ requestId, action, adminId, adminNote = null }) => {
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+
+        const [rows] = await connection.execute(
+            `SELECT id, user_id, status
+             FROM user_reinstate_requests
+             WHERE id = ?
+             FOR UPDATE`,
+            [requestId]
+        );
+
+        const request = rows[0];
+        if (!request) {
+            await connection.rollback();
+            return { error: 'NOT_FOUND', message: 'Reinstatement request not found' };
+        }
+
+        if (request.status !== 'pending') {
+            await connection.rollback();
+            return { error: 'ALREADY_REVIEWED', message: `Request has already been ${request.status}` };
+        }
+
+        const newStatus = action === 'approve' ? 'approved' : 'rejected';
+
+        await connection.execute(
+            `UPDATE user_reinstate_requests
+             SET status = ?,
+                 admin_id = ?,
+                 admin_note = ?,
+                 reviewed_at = NOW()
+             WHERE id = ?`,
+            [newStatus, adminId, adminNote, requestId]
+        );
+
+        if (action === 'approve') {
+            await connection.execute(
+                `UPDATE users
+                 SET status = 'active',
+                     suspended_at = NULL,
+                     suspended_by = NULL,
+                     suspension_reason = NULL
+                 WHERE id = ?`,
+                [request.user_id]
+            );
+        }
+
+        await connection.commit();
+        return { success: true, userId: request.user_id, status: newStatus };
+    } catch (err) {
+        await connection.rollback();
+        throw err;
+    } finally {
+        connection.release();
+    }
+};

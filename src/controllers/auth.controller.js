@@ -33,5 +33,6 @@ export const createAuthController = ({ pool, config }) => {
             } catch (err) { next(err); }
         },
         completeRegister: wrap(req => service.completeRegister(req.body)),
+        requestReinstatement: wrap(req => service.requestReinstatement(req.body)),
     };
 };

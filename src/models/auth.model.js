@@ -432,4 +432,25 @@ export class AuthModel {
         await this.pool.execute('UPDATE users SET password_hash = ? WHERE id = ?', [hash, userId]);
         await this.revokeAllRefreshTokens(userId);
     }
+
+    // User flow reinstate
+    async findPendingReinstateRequest(userId) {
+        const [rows] = await this.pool.execute(
+            `SELECT id, created_at
+             FROM user_reinstate_requests
+             WHERE user_id = ? AND status = 'pending'
+             LIMIT 1`,
+            [userId]
+        );
+        return rows[0] || null;
+    }
+
+    async createReinstateRequest({ userId, email, message }) {
+        const [r] = await this.pool.execute(
+            `INSERT INTO user_reinstate_requests (user_id, email, message)
+             VALUES (?, ?, ?)`,
+            [userId, email, message]
+        );
+        return r.insertId;
+    }
 }
