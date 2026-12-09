@@ -438,15 +438,7 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
       c.is_hidden,
       c.display_order,
       (SELECT COUNT(*) FROM categories sub WHERE sub.parent_id = c.id AND sub.status = 'active' AND sub.is_hidden = 0) AS subcategories_count,
-      CASE 
-        WHEN c.id = 1 THEN 3923
-        WHEN c.id = 2 THEN 2140
-        WHEN c.id = 3 THEN 1920
-        WHEN c.id = 4 THEN 2401
-        WHEN c.id = 5 THEN 1877
-        WHEN c.id = 6 THEN 1200
-        ELSE 0
-      END AS listings_count
+      (SELECT COUNT(*) FROM listings l WHERE l.category_id = c.id AND l.status = 'active') AS listings_count
     FROM categories c
     WHERE c.parent_id IS NULL AND c.status = 'active' AND c.is_hidden = 0
     ORDER BY c.display_order ASC, c.id ASC
@@ -466,7 +458,8 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
       s.image_url,
       s.status,
       s.is_hidden,
-      s.display_order
+      s.display_order,
+      (SELECT COUNT(*) FROM listings l WHERE l.subcategory_id = s.id AND l.status = 'active') AS listings_count
      FROM categories s
      WHERE s.parent_id IN (?) AND s.status = 'active' AND s.is_hidden = 0
      ORDER BY s.display_order ASC, s.id ASC`,
@@ -487,6 +480,7 @@ export const getUserCategoriesHierarchy = async (lang = 'en') => {
             name: lang === 'ar' ? sub.name_ar : sub.name_en,
             slug: sub.slug,
             image_url: sub.image_url,
+            listings_count: sub.listings_count,
         });
     }
 

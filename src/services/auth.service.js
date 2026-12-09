@@ -280,6 +280,14 @@ if (!user) {
             throw new AppError(404, 'EMAIL_NOT_FOUND', 'Email not found. Please sign up.');
         }
 
+        if (user.auth_provider === 'google' || !user.password_hash) {
+            throw new AppError(
+                400,
+                'USE_GOOGLE_SIGN_IN',
+                'This account uses Google Sign-In. Please continue with Google.'
+            );
+        }
+
         if (user.status !== 'active') {
             throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'This account is not available.');
         }

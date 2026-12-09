@@ -10,7 +10,7 @@ import {
     deleteCategory,
     getUserCategories,
 } from '../controllers/category.controller.js';
-import { authenticateAdmin, optionalAuthenticateAdmin } from '../middleware/auth.middleware.js';
+import { authenticateAdmin, optionalAuthenticateAdmin,authenticateUser  } from '../middleware/auth.middleware.js';
 import { requirePermission } from '../middleware/requirePermission.js';
 import { validate } from '../middleware/validate.js';
 import { uploadCategoryImg } from '../middleware/upload.middleware.js';
@@ -32,13 +32,17 @@ import {
     updateAttributeSchema,
 } from '../validators/categoryAttribute.validator.js';
 
+import pool from '../config/database.js';
+import config from '../config/environment.js';
+
 const router = express.Router();
+const userAuth = authenticateUser({ pool, config });  
 
 /**
  * @route   GET /api/v1/categories/user
  * @desc    Fetch categories and nested subcategories for marketplace mobile app
  */
-router.get('/user', getUserCategories);
+router.get('/user',userAuth, getUserCategories);
 
 /**
  * @route   GET /api/v1/categories
