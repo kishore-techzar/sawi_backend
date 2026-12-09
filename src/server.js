@@ -3,6 +3,7 @@ import config from './config/environment.js';
 import pool from './config/database.js';
 import { runMigrations } from './db/migrations/migrate.js';
 import { seedAdminRBAC } from './db/seeds/adminSeeder.js';
+import { startLoginHistoryCleanupJob } from './services/loginHistoryCleanup.service.js';
 
 async function startServer() {
     try {
@@ -10,6 +11,7 @@ async function startServer() {
         console.log('🔄 Checking database migrations...');
         await runMigrations();
         await seedAdminRBAC();
+        startLoginHistoryCleanupJob();
 
         // Start Express HTTP Server
         const server = app.listen(config.port, () => {

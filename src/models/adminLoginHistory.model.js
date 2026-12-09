@@ -62,3 +62,33 @@ export const getAdminLoginHistoryByAdminId = async (adminId, limit = 10, offset 
     );
     return { rows, total: Number(total) || 0 };
 };
+
+export const deleteAdminLoginHistoryById = async (id, adminId) => {
+    const [result] = await pool.execute(
+        `DELETE FROM admin_login_history
+         WHERE id = ? AND admin_id = ?`,
+        [id, adminId]
+    );
+    return result.affectedRows > 0;
+};
+
+export const deleteAdminLoginHistoryByIds = async (ids, adminId) => {
+    if (!Array.isArray(ids) || ids.length === 0) return 0;
+    const placeholders = ids.map(() => '?').join(', ');
+    const [result] = await pool.execute(
+        `DELETE FROM admin_login_history
+         WHERE admin_id = ? AND id IN (${placeholders})`,
+        [adminId, ...ids]
+    );
+    return result.affectedRows;
+};
+
+export const deleteOldAdminLoginHistory = async (retentionDays = 30) => {
+    const safeDays = Math.max(Number(retentionDays) || 30, 1);
+    const [result] = await pool.execute(
+        `DELETE FROM admin_login_history
+         WHERE logged_in_at < DATE_SUB(NOW(), INTERVAL ? DAY)`,
+        [safeDays]
+    );
+    return result.affectedRows;
+};

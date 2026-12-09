@@ -9,7 +9,7 @@ import pool from '../config/database.js';
 import { AppError } from '../utils/AppError.js';
 import { sendSuccess } from '../utils/response.js';
 import { findAdminByEmail, updateAdminLastLogin, findAdminById } from '../models/admin.model.js';
-import { createAdminLoginHistory, getAdminLoginHistoryByAdminId, } from '../models/adminLoginHistory.model.js';
+import { createAdminLoginHistory, getAdminLoginHistoryByAdminId, deleteAdminLoginHistoryById, deleteAdminLoginHistoryByIds } from '../models/adminLoginHistory.model.js';
 
 const getClientMeta = (req) => {
     const forwarded = req.headers['x-forwarded-for'];
@@ -74,6 +74,67 @@ export const getLoginHistory = async (req, res, next) => {
                     totalPages,
                 },
             },
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const deleteLoginHistoryEntry = async (req, res, next) => {
+    try {
+        const adminId = req.admin?.id;
+        const id = Number(req.params.id);
+
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({
+                success: false,
+                error: { message: 'Invalid login history ID' },
+            });
+        }
+
+        const deleted = await deleteAdminLoginHistoryById(id, adminId);
+        if (!deleted) {
+            return res.status(404).json({
+                success: false,
+                error: { message: 'Login history entry not found' },
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Login history entry deleted successfully',
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const bulkDeleteLoginHistoryEntries = async (req, res, next) => {
+    try {
+        const adminId = req.admin?.id;
+        const rawIds = req.body?.ids;
+
+        if (!Array.isArray(rawIds) || rawIds.length === 0) {
+            return res.status(400).json({
+                success: false,
+                error: { message: 'Please provide at least one login history ID to delete' },
+            });
+        }
+
+        const ids = [...new Set(rawIds.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))];
+        if (ids.length === 0) {
+            return res.status(400).json({
+                success: false,
+                error: { message: 'Invalid login history IDs' },
+            });
+        }
+
+        const deletedCount = await deleteAdminLoginHistoryByIds(ids, adminId);
+
+        return res.status(200).json({
+            success: true,
+            message: `${deletedCount} login history ${deletedCount === 1 ? 'entry' : 'entries'} deleted successfully`,
+            data: { deletedCount },
         });
     } catch (error) {
         next(error);

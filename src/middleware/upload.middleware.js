@@ -104,19 +104,23 @@ export const uploadAvatar = (req, res, next) => {
 // ]);
 
 /**
- * Listing images upload middleware (Accepts up to 10 images with key 'images')
+ * Listing media upload middleware (Accepts up to 15 images + 1 video with key 'images')
  */
 export const uploadListingImages = multer({
     storage,
-    limits: { fileSize: 10 * 1024 * 1024 },
+    limits: { fileSize: 50 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
-        const allowedTypes = /jpeg|jpg|png|webp|avif/;
-        const extname = allowedTypes.test(file.originalname.toLowerCase());
-        const mimetype = allowedTypes.test(file.mimetype);
+        const allowedImages = /jpeg|jpg|png|webp|avif|heic|heif/;
+        const allowedVideos = /mp4|mov|avi|mkv|webm/;
+        const name = file.originalname.toLowerCase();
+        const mimetype = file.mimetype.toLowerCase();
 
-        if (extname && mimetype) {
+        const isImage = allowedImages.test(name) && (allowedImages.test(mimetype) || mimetype.startsWith('image/'));
+        const isVideo = allowedVideos.test(name) || mimetype.startsWith('video/');
+
+        if (isImage || isVideo) {
             return cb(null, true);
         }
-        cb(new AppError(400, 'INVALID_FILE_TYPE', 'Only image files (JPEG, JPG, PNG, WEBP, AVIF) are allowed!'));
+        cb(new AppError(400, 'INVALID_FILE_TYPE', 'Only image (JPEG, JPG, PNG, WEBP, AVIF) and video (MP4, MOV, AVI, MKV, WEBM) files are allowed!'));
     },
-}).array('images', 10);
+}).array('images', 16);

@@ -93,8 +93,8 @@ export class ListingService {
             throw new AppError(400, 'FILES_REQUIRED', 'At least one image is required');
         }
 
-        if (files.length > 10) {
-            throw new AppError(400, 'MAX_IMAGES_EXCEEDED', 'You can upload maximum 10 images');
+        if (files.length > 16) {
+            throw new AppError(400, 'MAX_IMAGES_EXCEEDED', 'You can upload maximum 15 images and 1 video');
         }
 
         const uploadDir = path.join(process.cwd(), 'uploads', 'listings');
@@ -107,16 +107,28 @@ export class ListingService {
         for (let i = 0; i < files.length; i++) {
             const file = files[i];
             const fileHash = crypto.createHash('sha256').update(file.buffer).digest('hex').slice(0, 16);
-            const fileName = `listing-u${userId}-${Date.now()}-${i}-${fileHash}.webp`;
-            const filePath = path.join(uploadDir, fileName);
+            const isVideo =
+                file.mimetype?.toLowerCase().startsWith('video/') ||
+                /\.(mp4|mov|avi|mkv|webm)$/i.test(file.originalname || '');
 
-            await sharp(file.buffer).resize(1200, 1200, {
-                fit: 'inside',
-                withoutEnlargement: true,
-            })
-                .webp({ quality: 80 })
-                .toFile(filePath);
-            uploadedImages.push(`/uploads/listings/${fileName}`);
+            if (isVideo) {
+                const ext = path.extname(file.originalname || '').toLowerCase() || '.mp4';
+                const fileName = `listing-u${userId}-${Date.now()}-${i}-${fileHash}${ext}`;
+                const filePath = path.join(uploadDir, fileName);
+                await fs.promises.writeFile(filePath, file.buffer);
+                uploadedImages.push(`/uploads/listings/${fileName}`);
+            } else {
+                const fileName = `listing-u${userId}-${Date.now()}-${i}-${fileHash}.webp`;
+                const filePath = path.join(uploadDir, fileName);
+
+                await sharp(file.buffer).resize(1200, 1200, {
+                    fit: 'inside',
+                    withoutEnlargement: true,
+                })
+                    .webp({ quality: 80 })
+                    .toFile(filePath);
+                uploadedImages.push(`/uploads/listings/${fileName}`);
+            }
         }
 
         return {
@@ -157,39 +169,54 @@ export class ListingService {
             attributes = {},
         } = listingData;
 
-        const existingDuplicate = await findUserActiveListingByTitle(userId, title);
-        if (existingDuplicate) {
-            throw new AppError(
-                409,
-                'DUPLICATE_LISTING_TITLE',
-                'You already have an active listing with this title'
-            );
-        }
-        // Verify parent category is active and has parent_id IS NULL
-        const parentCategory = await findCategoryById(category_id);
-        if (!parentCategory || parentCategory.parent_id !== null || parentCategory.status !== 'active') {
-            throw new AppError(400, 'INVALID_CATEGORY', 'Selected category is invalid or inactive');
-        }
-
-        // Verify subcategory is active and child of category_id
-        const subcategory = await findCategoryById(subcategory_id);
-        if (!subcategory || subcategory.parent_id !== Number(category_id) || subcategory.status !== 'active') {
-            throw new AppError(400, 'INVALID_SUBCATEGORY', 'Selected subcategory does not belong to the category or is inactive');
-        }
-
-        // Validate mandatory attributes defined for this category
-        const requiredAttributes = await getCategoryAttributesModel(category_id, subcategory_id, lang);
-        for (const reqAttr of requiredAttributes) {
-            if (reqAttr.is_required) {
-                const val = attributes[reqAttr.field_name];
-                if (val === undefined || val === null || val === '') {
-                    throw new AppError(
-                        422,
-                        'ATTRIBUTE_REQUIRED',
-                        `${reqAttr.label || reqAttr.field_name} is required for this category`
-                    );
+        const cleanupOrphanedFiles = async () => {
+            if (!Array.isArray(images) || images.length === 0) return;
+            for (const imgPath of images) {
+                if (typeof imgPath === 'string' && imgPath.startsWith('/uploads/listings/')) {
+                    const fullPath = path.join(process.cwd(), imgPath.replace(/^\//, ''));
+                    fs.promises.unlink(fullPath).catch(() => {});
                 }
             }
+        };
+
+        try {
+            const existingDuplicate = await findUserActiveListingByTitle(userId, title);
+            if (existingDuplicate) {
+                throw new AppError(
+                    409,
+                    'DUPLICATE_LISTING_TITLE',
+                    'You already have an active listing with this title'
+                );
+            }
+            // Verify parent category is active and has parent_id IS NULL
+            const parentCategory = await findCategoryById(category_id);
+            if (!parentCategory || parentCategory.parent_id !== null || parentCategory.status !== 'active') {
+                throw new AppError(400, 'INVALID_CATEGORY', 'Selected category is invalid or inactive');
+            }
+
+            // Verify subcategory is active and child of category_id
+            const subcategory = await findCategoryById(subcategory_id);
+            if (!subcategory || subcategory.parent_id !== Number(category_id) || subcategory.status !== 'active') {
+                throw new AppError(400, 'INVALID_SUBCATEGORY', 'Selected subcategory does not belong to the category or is inactive');
+            }
+
+            // Validate mandatory attributes defined for this category
+            const requiredAttributes = await getCategoryAttributesModel(category_id, subcategory_id, lang);
+            for (const reqAttr of requiredAttributes) {
+                if (reqAttr.is_required) {
+                    const val = attributes[reqAttr.field_name];
+                    if (val === undefined || val === null || val === '') {
+                        throw new AppError(
+                            422,
+                            'ATTRIBUTE_REQUIRED',
+                            `${reqAttr.label || reqAttr.field_name} is required for this category`
+                        );
+                    }
+                }
+            }
+        } catch (err) {
+            await cleanupOrphanedFiles();
+            throw err;
         }
 
         // Clean currency based on country (UAE default AED)

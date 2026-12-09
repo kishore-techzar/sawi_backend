@@ -97,7 +97,7 @@ export const createListingSchema = z.object({
     images: z
         .array(z.string().trim().min(1))
         .min(1, 'At least 1 image is required')
-        .max(10, 'Maximum 10 images allowed'),
+        .max(16, 'Maximum 15 images and 1 video allowed'),
 });
 
 /**
@@ -163,7 +163,7 @@ export const updateListingSchema = z
         images: z
             .array(z.string().trim().min(1, 'Image URL cannot be empty'))
             .min(1, 'At least 1 image is required')
-            .max(10, 'Maximum 10 images allowed')
+            .max(16, 'Maximum 15 images and 1 video allowed')
             .optional(),
         status: z.enum(['active', 'sold', 'archived', 'hidden']).optional(),
     })
@@ -201,7 +201,7 @@ export const updateListingSchema = z
 //     attributes: z.record(z.any()).optional().default({}),
 
 //     // Images URLs if already uploaded via /api/v1/listings/upload-images
-//     images: z.array(z.string().trim().min(1)).min(1, 'At least 1 image is required').max(10, 'Maximum 10 images allowed'),
+//     images: z.array(z.string().trim().min(1)).min(1, 'At least 1 image is required').max(16, 'Maximum 15 images and 1 video allowed'),
 // });
 
 /**
