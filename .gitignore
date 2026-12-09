@@ -27,3 +27,7 @@ Thumbs.db
 *.swp
 *.swo
 
+# User uploaded files (runtime data)
+uploads/avatars/
+uploads/categories/
+uploads/listings/
