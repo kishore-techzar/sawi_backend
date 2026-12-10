@@ -9,6 +9,7 @@ export const createAuthController = ({ pool, config }) => {
         } catch (err) { next(err); }
     };
     return {
+        register: wrap(req => service.register(req.body)),
         login: wrap(req => service.login(req.body)),
         googleAuth: wrap(req => service.loginWithGoogle(req.body)),
         refresh: wrap(req => service.refresh(req.body.refreshToken)),
