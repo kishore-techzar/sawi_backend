@@ -89,15 +89,7 @@ export const getAllCategories = async ({
       creator.name AS created_by_name,
       updater.name AS updated_by_name,
       (SELECT COUNT(*) FROM categories sub WHERE sub.parent_id = c.id) AS subcategories_count,
-      CASE 
-        WHEN c.id = 1 THEN 1420
-        WHEN c.id = 2 THEN 215
-        WHEN c.id = 3 THEN 890
-        WHEN c.id = 4 THEN 450
-        WHEN c.id = 5 THEN 930
-        WHEN c.id = 6 THEN 120
-        ELSE 0
-      END AS live_posts_count
+      (SELECT COUNT(*) FROM listings l WHERE l.category_id = c.id AND l.status = 'active') AS live_posts_count
     FROM categories c
     LEFT JOIN categories p ON c.parent_id = p.id
     LEFT JOIN admins creator ON creator.id = c.created_by
@@ -130,7 +122,7 @@ export const getAllCategories = async ({
               creator.name AS created_by_name,
               updater.name AS updated_by_name,
               (SELECT COUNT(*) FROM categories sub WHERE sub.parent_id = c.id) AS subcategories_count,
-              0 AS live_posts_count
+              (SELECT COUNT(*) FROM listings l WHERE l.subcategory_id = c.id AND l.status = 'active') AS live_posts_count
             FROM categories c
             LEFT JOIN admins creator ON creator.id = c.created_by
             LEFT JOIN admins updater ON updater.id = c.updated_by
@@ -196,7 +188,8 @@ export const findCategoryById = async (id) => {
       is_hidden,
       display_order,
       created_at,
-      updated_at
+      updated_at,
+      (SELECT COUNT(*) FROM listings l WHERE l.subcategory_id = categories.id AND l.status = 'active') AS live_posts_count
      FROM categories
      WHERE parent_id = ?
      ORDER BY display_order ASC, id ASC`,
