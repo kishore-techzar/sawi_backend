@@ -40,6 +40,11 @@ export const createCategoryAttribute = async (req, res, next) => {
             throw new AppError(404, 'CATEGORY_NOT_FOUND', 'Category not found');
         }
 
+        // Form fields belong to subcategories only (users always post under a subcategory)
+        if (category.parent_id === null) {
+            throw new AppError(400, 'SUBCATEGORY_REQUIRED', 'Fields can only be added to subcategories');
+        }
+
         const payload = { ...req.body };
 
         // Auto-generate field_name from label_en if not provided
