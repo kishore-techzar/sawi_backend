@@ -14,6 +14,6 @@ router.use(authenticateAdmin);
 router.get('/', getAdminPosts);
 router.get('/:id', getAdminPostById);
 router.delete('/:id', removeAdminPost);
-router.post('/:id/dismiss-reports', dismissPostReports);
+router.post('/:id/dismiss-reports', dismissPostReports);//want to add Post Reports Api From User Side
 
 export default router;

@@ -28,7 +28,6 @@ export class ListingService {
                 u.email,
                 u.status, 
                 u.profile_completed_at, 
-                up.display_name, 
                 up.area_name, 
                 up.emirate,
                 up.city,
@@ -56,7 +55,7 @@ export class ListingService {
             profile_completed: isProfileComplete,
             user_profile: {
                 id: user.id,
-                display_name: user.display_name || user.name || (user.email ? user.email.split('@')[0] : null),
+                name: user.name || (user.email ? user.email.split('@')[0] : null),
                 area_name: user.area_name || null,
                 emirate: user.emirate || null,
                 city: user.city || null,

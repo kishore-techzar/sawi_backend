@@ -99,7 +99,6 @@ export const listAdminPostsModel = async ({
             sub.name_en AS subcategory_name,
             u.name AS seller_name,
             u.email AS seller_email,
-            up.display_name AS seller_display_name,
             COALESCE(rep.reports_count, 0) AS reports_count,
             (SELECT li.image_url FROM listing_images li WHERE li.listing_id = l.id ORDER BY li.is_primary DESC, li.display_order ASC LIMIT 1) AS primary_image
          FROM listings l
@@ -148,8 +147,7 @@ export const getAdminPostDetailsModel = async (postId) => {
             cat.name_en AS category_name,
             sub.name_en AS subcategory_name,
             u.name AS seller_name,
-            u.email AS seller_email,
-            up.display_name AS seller_display_name
+            u.email AS seller_email
          FROM listings l
          INNER JOIN categories cat ON cat.id = l.category_id
          LEFT JOIN categories sub ON sub.id = l.subcategory_id

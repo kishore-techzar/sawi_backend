@@ -362,7 +362,6 @@ export const getListingByIdModel = async (listingId, lang = 'en') => {
             u.name AS seller_name,
             u.avatar_url AS seller_avatar,
             u.phone AS seller_phone,
-            up.display_name AS seller_display_name,
             up.area_name AS seller_area_name,
             up.emirate AS seller_emirate
          FROM listings l
@@ -548,13 +547,47 @@ export const listListingsModel = async ({
             l.area_name,
             l.created_at,
             ${distanceField},
-            (SELECT li.image_url FROM listing_images li WHERE li.listing_id = l.id ORDER BY li.is_primary DESC, li.display_order ASC LIMIT 1) AS primary_image
+            (SELECT li.image_url FROM listing_images li WHERE li.listing_id = l.id ORDER BY li.is_primary DESC, li.display_order ASC LIMIT 1) AS primary_image,
+            u.name AS seller_name,
+            COALESCE(up.avatar_url, u.avatar_url) AS seller_avatar,
+            ${lang === 'ar' ? 'cat.name_ar' : 'cat.name_en'} AS category_name,
+            ${lang === 'ar' ? 'sub.name_ar' : 'sub.name_en'} AS subcategory_name
          FROM listings l
+         INNER JOIN users u ON u.id = l.user_id
+         LEFT JOIN user_profiles up ON up.user_id = u.id
+         LEFT JOIN categories cat ON cat.id = l.category_id
+         LEFT JOIN categories sub ON sub.id = l.subcategory_id
          ${whereClause}
          ${orderClause}
          LIMIT ? OFFSET ?`,
         [...params, Number(limit), Number(offset)]
     );
+
+    if (rows.length > 0) {
+        const listingIds = rows.map((r) => r.id);
+        const [imageRows] = await pool.query(
+            `SELECT id, listing_id, image_url, display_order, is_primary
+             FROM listing_images
+             WHERE listing_id IN (?)
+             ORDER BY is_primary DESC, display_order ASC`,
+            [listingIds]
+        );
+        const imagesByListing = new Map();
+        for (const img of imageRows) {
+            if (!imagesByListing.has(img.listing_id)) {
+                imagesByListing.set(img.listing_id, []);
+            }
+            imagesByListing.get(img.listing_id).push({
+                id: img.id,
+                image_url: img.image_url,
+                display_order: img.display_order,
+                is_primary: img.is_primary,
+            });
+        }
+        for (const row of rows) {
+            row.images = imagesByListing.get(row.id) || [];
+        }
+    }
 
     return {
         listings: rows,

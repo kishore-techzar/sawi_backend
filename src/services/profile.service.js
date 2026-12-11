@@ -47,12 +47,11 @@ export class ProfileService {
         const query = `
             SELECT 
                 u.id,
-                u.name AS account_name,
+                u.name,
                 u.email,
                 u.phone,
                 u.status,
                 u.profile_completed_at,
-                up.display_name,
                 up.date_of_birth,
                 up.avatar_url,
                 up.emirate,
@@ -106,7 +105,6 @@ export class ProfileService {
             }
 
             const {
-                display_name,
                 date_of_birth,
                 avatar_url,
                 avatar_key,
@@ -129,7 +127,6 @@ export class ProfileService {
             const insertProfileSql = `
                 INSERT INTO user_profiles (
                     user_id,
-                    display_name,
                     date_of_birth,
                     avatar_url,
                     emirate,
@@ -139,9 +136,8 @@ export class ProfileService {
                     lng,
                     address_line1,
                     address_line2
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE
-                    display_name = VALUES(display_name),
                     date_of_birth = VALUES(date_of_birth),
                     avatar_url = VALUES(avatar_url),
                     emirate = VALUES(emirate),
@@ -155,7 +151,6 @@ export class ProfileService {
 
             await connection.query(insertProfileSql, [
                 userId,
-                display_name,
                 date_of_birth,
                 finalAvatarUrl,
                 emirate,
@@ -193,7 +188,7 @@ export class ProfileService {
         const currentProfile = await this.getProfile(userId);
 
         const {
-            display_name,
+            name,
             avatar_url,
             avatar_key,
             area_name,
@@ -213,9 +208,34 @@ export class ProfileService {
         const fields = [];
         const values = [];
 
-        if (display_name !== undefined) {
-            fields.push('display_name = ?');
-            values.push(display_name);
+        if (name !== undefined && name !== currentProfile.name) {
+            const [recentChanges] = await pool.query(
+                `SELECT changed_at FROM user_name_changes
+                 WHERE user_id = ? AND changed_at >= NOW() - INTERVAL 30 DAY
+                 ORDER BY changed_at ASC`,
+                [userId]
+            );
+
+            if (recentChanges.length >= 3) {
+                const nextDate = new Date(recentChanges[0].changed_at);
+                nextDate.setDate(nextDate.getDate() + 30);
+                const formattedDate = nextDate.toLocaleDateString('en-GB', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                });
+                throw new AppError(
+                    429,
+                    'NAME_CHANGE_LIMIT_REACHED',
+                    `You can change your name again on ${formattedDate}`
+                );
+            }
+
+            await pool.query(`UPDATE users SET name = ? WHERE id = ?`, [name, userId]);
+            await pool.query(
+                `INSERT INTO user_name_changes (user_id, old_name, new_name) VALUES (?, ?, ?)`,
+                [userId, currentProfile.name || '', name]
+            );
         }
         if (finalAvatarUrl !== undefined) {
             fields.push('avatar_url = ?');

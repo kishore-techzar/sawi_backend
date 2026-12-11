@@ -29,11 +29,6 @@ export const calculateAgeInUAE = (dobString) => {
  * Schema for POST /api/v1/me/profile (Initial Creation)
  */
 export const createProfileSchema = z.object({
-    display_name: z
-        .string()
-        .trim()
-        .min(2, 'Display name must be at least 2 characters')
-        .max(100, 'Display name must not exceed 100 characters'),
     date_of_birth: z
         .string()
         .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be in YYYY-MM-DD format')
@@ -71,11 +66,11 @@ export const createProfileSchema = z.object({
  * NOTE: date_of_birth is strictly NOT allowed to be updated!
  */
 export const updateProfileSchema = z.object({
-    display_name: z
+    name: z
         .string()
         .trim()
-        .min(2, 'Display name must be at least 2 characters')
-        .max(100, 'Display name must not exceed 100 characters')
+        .min(2, 'Name must be at least 2 characters')
+        .max(100, 'Name must not exceed 100 characters')
         .optional(),
     date_of_birth: z.any().optional(),
     avatar_url: z.string().trim().max(500).nullable().optional(),
