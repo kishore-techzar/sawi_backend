@@ -117,6 +117,34 @@ export const listAdminPostsModel = async ({
          LIMIT ? OFFSET ?`,
         [...params, limitNum, offset]
     );
+  
+        if (rows.length > 0) {
+        const postIds = rows.map((r) => r.id);
+        const [imageRows] = await pool.query(
+            `SELECT id, listing_id, image_url, display_order, is_primary
+             FROM listing_images
+             WHERE listing_id IN (?)
+             ORDER BY is_primary DESC, display_order ASC`,
+            [postIds]
+        );
+
+        const imagesByPost = new Map();
+        for (const img of imageRows) {
+            if (!imagesByPost.has(img.listing_id)) {
+                imagesByPost.set(img.listing_id, []);
+            }
+            imagesByPost.get(img.listing_id).push({
+                id: img.id,
+                image_url: img.image_url,
+                display_order: img.display_order,
+                is_primary: img.is_primary,
+            });
+        }
+
+        for (const row of rows) {
+            row.images = imagesByPost.get(row.id) || [];
+        }
+    }
 
     return {
         posts: rows,
