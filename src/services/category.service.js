@@ -251,23 +251,42 @@ export const deleteCategoryById = async (id, adminId = null) => {
         throw new AppError(404, 'NOT_FOUND', `Category with ID ${id} was not found`);
     }
 
-    if (category.parent_id !== null) {
-        await updateCategoryHideStatusModel(id, true, adminId);
-        return {
-            id,
-            action: 'subcategory_deactivated',
-            message: `Subcategory '${category.name_en}' deactivated successfully`
-        };
+    // Check if this category (or any of its subcategories) has listings
+    const [countRows] = await pool.query(
+        `SELECT COUNT(*) AS post_count
+         FROM listings
+         WHERE category_id = ? OR subcategory_id = ?
+            OR category_id IN (SELECT id FROM categories WHERE parent_id = ?)
+            OR subcategory_id IN (SELECT id FROM categories WHERE parent_id = ?)`,
+        [id, id, id, id]
+    );
+
+    const postCount = Number(countRows[0]?.post_count || 0);
+    if (postCount > 0) {
+        throw new AppError(
+            409,
+            'CATEGORY_HAS_POSTS',
+            `Cannot delete '${category.name_en}' because it has ${postCount} listing(s). Hide it instead.`
+        );
     }
 
-    // CASE 2: Main category deletion
-    await updateCategoryHideStatusModel(id, true, adminId);
-    await deactivateChildCategories(id, adminId);
+    // Hard delete: remove attributes, child subcategories (if main), and the category itself
+    await pool.query(
+        `DELETE FROM category_attributes
+         WHERE category_id = ? OR category_id IN (SELECT id FROM categories WHERE parent_id = ?)`,
+        [id, id]
+    );
+
+    if (category.parent_id === null) {
+        await pool.query(`DELETE FROM categories WHERE parent_id = ?`, [id]);
+    }
+
+    await deleteCategoryModel(id);
 
     return {
         id,
-        action: 'category_deactivated',
-        message: `Category '${category.name_en}' and all its subcategories deactivated successfully`
+        action: category.parent_id !== null ? 'subcategory_deleted' : 'category_deleted',
+        message: `${category.parent_id !== null ? 'Subcategory' : 'Category'} '${category.name_en}' deleted permanently`
     };
 };
 
