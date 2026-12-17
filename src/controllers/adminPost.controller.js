@@ -9,7 +9,8 @@ import {
 
 export const getAdminPosts = async (req, res, next) => {
     try {
-        const { search, tab, status, user_id, sort_by, page, limit } = req.query;
+        const { search, tab, status, user_id, sort_by } = req.query;
+        const { page, limit } = req.pagination;
         const data = await listAdminPostsModel({
             search,
             tab,

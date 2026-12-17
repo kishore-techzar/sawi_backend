@@ -24,8 +24,8 @@ export const getCategories = async (req, res, next) => {
             parentId: req.query.parentId || req.query.parent_id,
             include_subcategories: req.query.include_subcategories,
             is_hidden: req.query.is_hidden,
-            page: req.query.page,
-            limit: req.query.limit,
+            page: req.pagination.page,
+            limit: req.pagination.limit,
             sortBy: req.query.sort_by,
             sortOrder: req.query.sort_order,
         });

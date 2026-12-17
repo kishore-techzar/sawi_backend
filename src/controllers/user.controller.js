@@ -16,7 +16,8 @@ import {
  */
 export const getUsers = async (req, res, next) => {
     try {
-        const { search, status, auth_provider, page, limit, sort_by, sort_order } = req.query;
+        const { search, status, auth_provider, sort_by, sort_order } = req.query;
+        const { page, limit } = req.pagination;
         const result = await listUsersModel({
             search,
             status,
@@ -186,7 +187,8 @@ export const reinstateUser = async (req, res, next) => {
 // Admin Flow for reinstate
 export const getReinstateRequests = async (req, res, next) => {
     try {
-        const { status = 'pending', page, limit } = req.query;
+        const { status = 'pending' } = req.query;
+        const { page, limit } = req.pagination;
         const result = await listReinstateRequestsModel({ status, page, limit });
         return sendSuccess(res, result, 'Reinstatement requests retrieved successfully', 200);
     } catch (error) {

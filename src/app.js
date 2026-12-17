@@ -16,6 +16,7 @@ import { AppError } from './utils/AppError.js';
 import profileRoutes from './routes/profile.route.js';
 import listingRoutes from './routes/listing.routes.js';
 import { generalApiLimiter } from './middleware/rateLimiter.js';
+import { paginationMiddleware } from './middleware/pagination.middleware.js';
 
 const app = express();
 
@@ -36,6 +37,7 @@ app.use(
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(paginationMiddleware());
 
 app.use('/api', healthRoutes);
 

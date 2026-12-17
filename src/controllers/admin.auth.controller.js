@@ -8,6 +8,7 @@ import config from '../config/environment.js';
 import pool from '../config/database.js';
 import { AppError } from '../utils/AppError.js';
 import { sendSuccess } from '../utils/response.js';
+import { buildPaginationMeta } from '../utils/pagination.js';
 import { findAdminByEmail, updateAdminLastLogin, findAdminById } from '../models/admin.model.js';
 import { createAdminLoginHistory, getAdminLoginHistoryByAdminId, deleteAdminLoginHistoryById, deleteAdminLoginHistoryByIds } from '../models/adminLoginHistory.model.js';
 
@@ -50,12 +51,10 @@ const formatIstTimestamp = (value) => {
 export const getLoginHistory = async (req, res, next) => {
     try {
         const adminId = req.admin?.id;
-        const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-        const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
-        const offset = (page - 1) * limit;
+        const { page, limit, offset } = req.pagination;
 
         const { rows, total } = await getAdminLoginHistoryByAdminId(adminId, limit, offset);
-        const totalPages = Math.max(Math.ceil(total / limit), 1);
+        const pagination = buildPaginationMeta({ page, limit, total });
 
         const history = rows.map((row) => ({
             ...row,
@@ -67,12 +66,7 @@ export const getLoginHistory = async (req, res, next) => {
             message: 'Login history retrieved successfully',
             data: {
                 history,
-                pagination: {
-                    page,
-                    limit,
-                    total,
-                    totalPages,
-                },
+                pagination,
             },
         });
     } catch (error) {

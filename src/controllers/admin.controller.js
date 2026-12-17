@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import { AppError } from '../utils/AppError.js';
 import { sendSuccess } from '../utils/response.js';
+import { buildPaginationMeta } from '../utils/pagination.js';
 import {
     getAllAdmins,
     findAdminById,
@@ -17,17 +18,10 @@ import { findRoleById } from '../models/role.model.js';
  */
 export const getAdmins = async (req, res, next) => {
     try {
-        const { page, limit, search } = req.query;
+        const { page, limit } = req.pagination;
+        const { search } = req.query;
         const { admins, total } = await getAllAdmins({ page, limit, search });
-        const totalPages = Math.ceil(total / limit);
-        const meta = {
-            page,
-            limit,
-            total,
-            totalPages,
-            hasNextPage: page < totalPages,
-            hasPrevPage: page > 1,
-        };
+        const meta = buildPaginationMeta({ page, limit, total });
 
         return sendSuccess(res, admins, 'Admins retrieved successfully', 200, meta);
     } catch (error) {
