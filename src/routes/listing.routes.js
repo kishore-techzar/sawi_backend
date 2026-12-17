@@ -50,9 +50,8 @@ export default function listingRoutes({ pool, config }) {
     // 1. My Listings for Profile Screen (Active / Sold toggle)
     router.get('/user/my-listings', c.getMyListings);
 
-    // 2. Accept both GET and POST for eligibility check convenience
+    // 2. Accept both GET  for eligibility check convenience
     router.get('/user/eligibility', c.checkEligibility);
-    router.post('/user/eligibility', c.checkEligibility);
     router.post('/upload-images', uploadListingImages, c.uploadImages);
     router.post('/', validate(createListingSchema), c.createListing);
 

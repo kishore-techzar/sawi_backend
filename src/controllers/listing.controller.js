@@ -1,6 +1,6 @@
 import { sendSuccess } from '../utils/response.js';
 import { listingService } from '../services/listing.service.js';
-
+import { AppError } from '../utils/AppError.js';
 export const createListingController = () => {
     return {
         /**
@@ -155,11 +155,16 @@ export const createListingController = () => {
          * PATCH /api/v1/listings/:id/status
          * Toggle status ('active' | 'sold')
          */
-        updateStatus: async (req, res, next) => {
+                updateStatus: async (req, res, next) => {
             try {
                 const lang = req.headers['accept-language']?.startsWith('ar') ? 'ar' : 'en';
-                const { status } = req.body;
-                const data = await listingService.updateListingStatus(req.user.id, req.params.id, status || 'sold', lang);
+                const status = req.body.status || 'sold';
+
+                if (!['active', 'sold'].includes(status)) {
+                    return next(new AppError(400, 'INVALID_STATUS', "Status must be 'active' or 'sold'"));
+                }
+
+                const data = await listingService.updateListingStatus(req.user.id, req.params.id, status, lang);
                 return sendSuccess(res, data, `Listing status updated to ${status}`, 200);
             } catch (err) {
                 next(err);
