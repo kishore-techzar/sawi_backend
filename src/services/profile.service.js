@@ -88,7 +88,7 @@ export class ProfileService {
         try {
             // Check if profile is already completed
             const [users] = await connection.query(
-                `SELECT profile_completed_at FROM users WHERE id = ? FOR UPDATE`,
+                `SELECT phone, profile_completed_at FROM users WHERE id = ? FOR UPDATE`,
                 [userId]
             );
 
@@ -105,6 +105,7 @@ export class ProfileService {
             }
 
             const {
+                phone,
                 date_of_birth,
                 avatar_url,
                 avatar_key,
@@ -162,11 +163,29 @@ export class ProfileService {
                 address_line2,
             ]);
 
-            // Mark user profile as completed
-            await connection.query(
-                `UPDATE users SET profile_completed_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
-                [userId]
-            );
+            // If user has no phone yet (e.g. Google/Apple sign-up), require & save it
+            if (!users[0].phone) {
+                if (!phone) {
+                    throw new AppError(400, 'PHONE_REQUIRED', 'Phone number is required');
+                }
+                const [existingPhone] = await connection.query(
+                    `SELECT id FROM users WHERE phone = ? AND id != ? LIMIT 1`,
+                    [phone, userId]
+                );
+                if (existingPhone.length) {
+                    throw new AppError(409, 'PHONE_ALREADY_EXISTS', 'Phone number is already registered');
+                }
+                await connection.query(
+                    `UPDATE users SET phone = ?, profile_completed_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
+                    [phone, userId]
+                );
+            } else {
+                // Mark user profile as completed
+                await connection.query(
+                    `UPDATE users SET profile_completed_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
+                    [userId]
+                );
+            }
 
             await connection.commit();
 

@@ -206,6 +206,7 @@ export const login = async (req, res, next) => {
             phone: admin.phone,
             profile_image: admin.profile_image,
             avatar_url: admin.profile_image,
+            is_active: admin.is_active,
             role: admin.role,
             permissions: admin.permissions,
             lastLoginAt: new Date().toISOString(),

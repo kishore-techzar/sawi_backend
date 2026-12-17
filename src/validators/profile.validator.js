@@ -29,6 +29,12 @@ export const calculateAgeInUAE = (dobString) => {
  * Schema for POST /api/v1/me/profile (Initial Creation)
  */
 export const createProfileSchema = z.object({
+    phone: z
+        .string()
+        .trim()
+        .min(7, 'Phone number must be at least 7 characters')
+        .max(25, 'Phone number must not exceed 25 characters')
+        .optional(),
     date_of_birth: z
         .string()
         .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be in YYYY-MM-DD format')
