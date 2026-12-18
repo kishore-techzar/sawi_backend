@@ -227,35 +227,39 @@ export class ProfileService {
         const fields = [];
         const values = [];
 
-        if (name !== undefined && name !== currentProfile.name) {
-            const [recentChanges] = await pool.query(
-                `SELECT changed_at FROM user_name_changes
-                 WHERE user_id = ? AND changed_at >= NOW() - INTERVAL 30 DAY
-                 ORDER BY changed_at ASC`,
-                [userId]
-            );
+        const connection = await pool.getConnection();
+        await connection.beginTransaction();
 
-            if (recentChanges.length >= 3) {
-                const nextDate = new Date(recentChanges[0].changed_at);
-                nextDate.setDate(nextDate.getDate() + 30);
-                const formattedDate = nextDate.toLocaleDateString('en-GB', {
-                    day: 'numeric',
-                    month: 'short',
-                    year: 'numeric',
-                });
-                throw new AppError(
-                    429,
-                    'NAME_CHANGE_LIMIT_REACHED',
-                    `You can change your name again on ${formattedDate}`
+        try {
+            if (name !== undefined && name !== currentProfile.name) {
+                const [recentChanges] = await connection.query(
+                    `SELECT changed_at FROM user_name_changes
+                     WHERE user_id = ? AND changed_at >= NOW() - INTERVAL 30 DAY
+                     ORDER BY changed_at ASC`,
+                    [userId]
+                );
+
+                if (recentChanges.length >= 3) {
+                    const nextDate = new Date(recentChanges[0].changed_at);
+                    nextDate.setDate(nextDate.getDate() + 30);
+                    const formattedDate = nextDate.toLocaleDateString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                    });
+                    throw new AppError(
+                        429,
+                        'NAME_CHANGE_LIMIT_REACHED',
+                        `You can change your name again on ${formattedDate}`
+                    );
+                }
+
+                await connection.query(`UPDATE users SET name = ? WHERE id = ?`, [name, userId]);
+                await connection.query(
+                    `INSERT INTO user_name_changes (user_id, old_name, new_name) VALUES (?, ?, ?)`,
+                    [userId, currentProfile.name || '', name]
                 );
             }
-
-            await pool.query(`UPDATE users SET name = ? WHERE id = ?`, [name, userId]);
-            await pool.query(
-                `INSERT INTO user_name_changes (user_id, old_name, new_name) VALUES (?, ?, ?)`,
-                [userId, currentProfile.name || '', name]
-            );
-        }
         if (finalAvatarUrl !== undefined) {
             fields.push('avatar_url = ?');
             values.push(finalAvatarUrl);
@@ -289,13 +293,20 @@ export class ProfileService {
             values.push(address_line2);
         }
 
-        if (fields.length > 0) {
-            values.push(userId);
-            const updateSql = `UPDATE user_profiles SET ${fields.join(', ')} WHERE user_id = ?`;
-            await pool.query(updateSql, values);
-        }
+            if (fields.length > 0) {
+                values.push(userId);
+                const updateSql = `UPDATE user_profiles SET ${fields.join(', ')} WHERE user_id = ?`;
+                await connection.query(updateSql, values);
+            }
 
-        return this.getProfile(userId);
+            await connection.commit();
+            return this.getProfile(userId);
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
+        }
     }
 }
 
