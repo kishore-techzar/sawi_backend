@@ -1,6 +1,7 @@
 import { sendSuccess } from '../utils/response.js';
 import { listingService } from '../services/listing.service.js';
 import { AppError } from '../utils/AppError.js';
+import { REPORT_REASONS } from '../validators/listing.validator.js';
 export const createListingController = () => {
     return {
         /**
@@ -166,6 +167,27 @@ export const createListingController = () => {
 
                 const data = await listingService.updateListingStatus(req.user.id, req.params.id, status, lang);
                 return sendSuccess(res, data, `Listing status updated to ${status}`, 200);
+            } catch (err) {
+                next(err);
+            }
+        },
+
+        /**
+         * GET /api/v1/listings/report-reasons
+         * Get allowed report reasons for listings
+         */
+        getReportReasons: async (_req, res) => {
+            return sendSuccess(res, { reasons: REPORT_REASONS }, 'Report reasons retrieved successfully', 200);
+        },
+
+        /**
+         * POST /api/v1/listings/:id/report
+         * Report a listing (Authenticated user)
+         */
+        reportListing: async (req, res, next) => {
+            try {
+                const data = await listingService.reportListing(req.user.id, req.params.id, req.body);
+                return sendSuccess(res, data, 'Listing reported successfully', 201);
             } catch (err) {
                 next(err);
             }

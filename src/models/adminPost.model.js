@@ -55,10 +55,15 @@ export const listAdminPostsModel = async ({
          FROM listings l
          INNER JOIN users u ON u.id = l.user_id
          LEFT JOIN (
-            SELECT listing_id, COUNT(*) AS reports_count
-            FROM reported_content
-            WHERE listing_id IS NOT NULL AND status = 'pending'
-            GROUP BY listing_id
+            SELECT
+                rc.listing_id,
+                COUNT(*) AS reports_count,
+                SUBSTRING_INDEX(GROUP_CONCAT(rc.reason ORDER BY rc.created_at DESC SEPARATOR '||'), '||', 1) AS report_reason,
+                SUBSTRING_INDEX(GROUP_CONCAT(ru.name ORDER BY rc.created_at DESC SEPARATOR '||'), '||', 1) AS reporter_name
+            FROM reported_content rc
+            LEFT JOIN users ru ON ru.id = rc.reporter_id
+            WHERE rc.listing_id IS NOT NULL AND rc.status = 'pending'
+            GROUP BY rc.listing_id
          ) rep ON rep.listing_id = l.id
          ${whereClause}`,
         params
@@ -74,10 +79,15 @@ export const listAdminPostsModel = async ({
             SUM(CASE WHEN COALESCE(rep.reports_count, 0) > 0 THEN 1 ELSE 0 END) AS reported_count
          FROM listings l
          LEFT JOIN (
-            SELECT listing_id, COUNT(*) AS reports_count
-            FROM reported_content
-            WHERE listing_id IS NOT NULL AND status = 'pending'
-            GROUP BY listing_id
+            SELECT
+                rc.listing_id,
+                COUNT(*) AS reports_count,
+                SUBSTRING_INDEX(GROUP_CONCAT(rc.reason ORDER BY rc.created_at DESC SEPARATOR '||'), '||', 1) AS report_reason,
+                SUBSTRING_INDEX(GROUP_CONCAT(ru.name ORDER BY rc.created_at DESC SEPARATOR '||'), '||', 1) AS reporter_name
+            FROM reported_content rc
+            LEFT JOIN users ru ON ru.id = rc.reporter_id
+            WHERE rc.listing_id IS NOT NULL AND rc.status = 'pending'
+            GROUP BY rc.listing_id
          ) rep ON rep.listing_id = l.id`
     );
 
@@ -100,6 +110,8 @@ export const listAdminPostsModel = async ({
             u.name AS seller_name,
             u.email AS seller_email,
             COALESCE(rep.reports_count, 0) AS reports_count,
+            rep.report_reason,
+            rep.reporter_name,
             (SELECT li.image_url FROM listing_images li WHERE li.listing_id = l.id ORDER BY li.is_primary DESC, li.display_order ASC LIMIT 1) AS primary_image
          FROM listings l
          INNER JOIN categories cat ON cat.id = l.category_id
@@ -107,10 +119,15 @@ export const listAdminPostsModel = async ({
          INNER JOIN users u ON u.id = l.user_id
          LEFT JOIN user_profiles up ON up.user_id = u.id
          LEFT JOIN (
-            SELECT listing_id, COUNT(*) AS reports_count
-            FROM reported_content
-            WHERE listing_id IS NOT NULL AND status = 'pending'
-            GROUP BY listing_id
+            SELECT
+                rc.listing_id,
+                COUNT(*) AS reports_count,
+                SUBSTRING_INDEX(GROUP_CONCAT(rc.reason ORDER BY rc.created_at DESC SEPARATOR '||'), '||', 1) AS report_reason,
+                SUBSTRING_INDEX(GROUP_CONCAT(ru.name ORDER BY rc.created_at DESC SEPARATOR '||'), '||', 1) AS reporter_name
+            FROM reported_content rc
+            LEFT JOIN users ru ON ru.id = rc.reporter_id
+            WHERE rc.listing_id IS NOT NULL AND rc.status = 'pending'
+            GROUP BY rc.listing_id
          ) rep ON rep.listing_id = l.id
          ${whereClause}
          ${orderClause}

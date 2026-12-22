@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { createListingController } from '../controllers/listing.controller.js';
 import { authenticateUser } from '../middleware/auth.middleware.js';
 import { uploadListingImages } from '../middleware/upload.middleware.js';
-import { createListingSchema, updateListingSchema, listingQuerySchema } from '../validators/listing.validator.js';
+import { createListingSchema, updateListingSchema, listingQuerySchema, reportListingSchema } from '../validators/listing.validator.js';
 import { validate } from '../middleware/validate.js';
 
 // const validate = (schema) => (req, _res, next) => {
@@ -43,6 +43,7 @@ export default function listingRoutes({ pool, config }) {
 
     // Listing browsing & details
     router.get('/', validateQuery(listingQuerySchema), c.listListings);
+    router.get('/report-reasons', c.getReportReasons);
     router.get('/attributes/:categoryId', c.getCategoryAttributes);
     router.get('/:id', c.getListingById);
 
@@ -59,6 +60,7 @@ export default function listingRoutes({ pool, config }) {
     router.put('/:id', validate(updateListingSchema), c.updateListing);
     router.patch('/:id/sold', c.markAsSold);
     router.patch('/:id/status', c.updateStatus);
+    router.post('/:id/report', validate(reportListingSchema), c.reportListing);
     router.delete('/:id', c.deleteListing);
 
     return router;

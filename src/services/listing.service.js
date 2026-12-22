@@ -13,7 +13,9 @@ import {
     findUserActiveListingByTitle,
     updateListingModel,
     deleteListingModel,
-    updateListingStatusModel
+    updateListingStatusModel,
+    findPendingReportByUser,
+    createListingReport
 } from '../models/listing.model.js';
 
 export class ListingService {
@@ -173,7 +175,7 @@ export class ListingService {
             for (const imgPath of images) {
                 if (typeof imgPath === 'string' && imgPath.startsWith('/uploads/listings/')) {
                     const fullPath = path.join(process.cwd(), imgPath.replace(/^\//, ''));
-                    fs.promises.unlink(fullPath).catch(() => {});
+                    fs.promises.unlink(fullPath).catch(() => { });
                 }
             }
         };
@@ -353,6 +355,27 @@ export class ListingService {
 
         await updateListingStatusModel(listingId, status);
         return await getListingByIdModel(listingId, lang);
+    }
+
+    /**
+     * Report a listing (Buyer / User)
+     */
+    async reportListing(userId, listingId, { reason, details = null }) {
+        const existingListing = await getListingByIdModel(listingId);
+        if (!existingListing) {
+            throw new AppError(404, 'LISTING_NOT_FOUND', 'Listing does not exist');
+        }
+
+        if (Number(existingListing.user_id) === Number(userId)) {
+            throw new AppError(400, 'CANNOT_REPORT_OWN_LISTING', 'You cannot report your own listing');
+        }
+
+        const existingReport = await findPendingReportByUser(listingId, userId);
+        if (existingReport) {
+            throw new AppError(409, 'ALREADY_REPORTED', 'You have already reported this listing');
+        }
+
+        return await createListingReport(listingId, userId, reason, details, existingListing.user_id);
     }
 }
 

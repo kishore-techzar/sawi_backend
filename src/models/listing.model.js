@@ -624,3 +624,30 @@ export const findUserActiveListingByTitle = async (userId, title, excludeListing
     const [rows] = await conn.query(sql, params);
     return rows[0] || null;
 };
+
+export const findPendingReportByUser = async (listingId, reporterId) => {
+    const [rows] = await pool.query(
+        `SELECT id FROM reported_content
+         WHERE listing_id = ? AND reporter_id = ? AND status = 'pending'
+         LIMIT 1`,
+        [Number(listingId), Number(reporterId)]
+    );
+    return rows[0] || null;
+};
+
+export const createListingReport = async (listingId, reporterId, reason, details = null, reportedUserId = null) => {
+    const [result] = await pool.execute(
+        `INSERT INTO reported_content (listing_id, reporter_id, reported_user_id, reason, details, status)
+         VALUES (?, ?, ?, ?, ?, 'pending')`,
+        [Number(listingId), Number(reporterId), reportedUserId ? Number(reportedUserId) : null, reason, details || null]
+    );
+    return {
+        id: result.insertId,
+        listing_id: Number(listingId),
+        reporter_id: Number(reporterId),
+        reported_user_id: reportedUserId ? Number(reportedUserId) : null,
+        reason,
+        details: details || null,
+        status: 'pending',
+    };
+};

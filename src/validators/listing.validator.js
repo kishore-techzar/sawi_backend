@@ -225,3 +225,19 @@ export const listingQuerySchema = z.object({
     lng: z.coerce.number().optional(),
     radius_km: z.coerce.number().positive().default(50),
 });
+
+export const REPORT_REASONS = [
+    'Prohibited or illegal item',
+    'Scam or fraud',
+    'Misleading information',
+    'Offensive content',
+    'Spam or duplicate listing',
+];
+
+export const reportListingSchema = z.object({
+    reason: z.enum(REPORT_REASONS, {
+        required_error: 'Report reason is required',
+        invalid_type_error: 'Invalid report reason',
+    }),
+    details: z.string().trim().max(500).nullable().optional(),
+});
