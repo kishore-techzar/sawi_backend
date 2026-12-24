@@ -13,63 +13,33 @@ import {
     getSupportTicketById,
     updateSupportTicket,
     decideSupportTicket,
+    resendDecisionNotice,
 } from '../controllers/supportTicket.controller.js';
 
 const router = express.Router();
 
 router.use(authenticateAdmin);
 
-const canAccessTickets = requirePermission([
-    'support_ticket.view',
-    'support_ticket.manage',
-]);
+const canAccessTickets = requirePermission(['support_ticket.view', 'support_ticket.manage']);
 
-/**
- * @route   GET /api/v1/admin/support-tickets
- * @desc    List support tickets with status filter, search, sort and pagination
- * @access  Private (Permission: support_ticket.view or support_ticket.manage)
- */
-router.get(
-    '/',
-    canAccessTickets,
-    validate(listSupportTicketsSchema),
-    getSupportTickets
-);
+// GET /api/v1/admin/support-tickets
 
-/**
- * @route   GET /api/v1/admin/support-tickets/:id
- * @desc    Ticket details, user info, query, suspension reason and history
- * @access  Private (Permission: support_ticket.view or support_ticket.manage)
- */
-router.get(
-    '/:id',
-    canAccessTickets,
-    validate(supportTicketIdSchema),
-    getSupportTicketById
-);
+router.get('/', canAccessTickets, validate(listSupportTicketsSchema), getSupportTickets);
 
-/**
- * @route   PATCH /api/v1/admin/support-tickets/:id
- * @desc    Update ticket status and record handling / resolution notes
- * @access  Private (Permission: support_ticket.manage)
- */
-router.patch(
-    '/:id',
-    requirePermission('support_ticket.manage'),
-    validate(updateSupportTicketSchema),
-    updateSupportTicket
-);
+// GET /api/v1/admin/support-tickets/:id
 
-/**
- * @route   POST /api/v1/admin/support-tickets/:id/decision
- * @desc    Reinstate the user or keep them suspended, closing the ticket
- * @access  Private (Permission: support_ticket.manage; reinstate also needs user.reinstate)
- */
-router.post(
-    '/:id/decision',
-    requirePermission('support_ticket.manage'),
-    validate(decideSupportTicketSchema),
-    decideSupportTicket
-);
+router.get('/:id', canAccessTickets, validate(supportTicketIdSchema), getSupportTicketById);
+
+// PATCH /api/v1/admin/support-tickets/:id
+
+router.patch('/:id', requirePermission('support_ticket.manage'), validate(updateSupportTicketSchema), updateSupportTicket);
+
+// POST /api/v1/admin/support-tickets/:id/decision
+
+router.post('/:id/decision', requirePermission('support_ticket.manage'), validate(decideSupportTicketSchema), decideSupportTicket);
+
+// POST /api/v1/admin/support-tickets/:id/resend-notice
+
+router.post('/:id/resend-notice', requirePermission('support_ticket.manage'), validate(supportTicketIdSchema), resendDecisionNotice);
 
 export default router;

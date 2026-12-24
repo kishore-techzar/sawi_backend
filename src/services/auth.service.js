@@ -9,7 +9,7 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const APPEAL_STATUS_MESSAGES = {
     open: 'Your reinstatement request is pending review.',
-    in_progress: 'Your reinstatement request is currently in progress.',
+    viewed: 'Your reinstatement request is currently under review.',
     resolved: 'Your appeal has been reviewed and is awaiting final closure.',
 };
 

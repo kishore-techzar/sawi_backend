@@ -9,6 +9,7 @@ import {
     listReinstateRequestsModel,
     reviewReinstateRequestModel
 } from '../models/user.model.js';
+import { sendAccountSuspendedEmail } from '../services/email.service.js';
 
 /**
  * GET /api/v1/admin/users
@@ -121,7 +122,6 @@ export const suspendUser = async (req, res, next) => {
 
         let finalReason = reason.trim();
 
-        // If admin selected "Other", require customReason text
         if (finalReason.toLowerCase() === 'other') {
             if (!customReason || typeof customReason !== 'string' || !customReason.trim()) {
                 throw new AppError(
@@ -143,6 +143,19 @@ export const suspendUser = async (req, res, next) => {
         }
 
         await suspendUserModel(id, req.admin.id, finalReason);
+
+        const email = user.email;
+        if (email) {
+            try {
+                await sendAccountSuspendedEmail({
+                    to: email,
+                    userName: user.name,
+                    reason: finalReason,
+                });
+            } catch (error) {
+                console.log(error);
+            }
+        }
 
         return sendSuccess(
             res,

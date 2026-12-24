@@ -4,10 +4,14 @@ import {
     DEFAULT_TICKET_SUBJECT,
     CLOSED_TICKET_STATUS,
     TICKET_STATUSES,
+    TICKET_FILTER_STATUSES,
+    TICKET_DECISION_STATUSES,
     buildTicketReference,
 } from '../utils/supportTicket.js';
 
 const VALID_STATUS_SET = new Set(TICKET_STATUSES);
+const VALID_FILTER_SET = new Set(TICKET_FILTER_STATUSES);
+const DECISION_STATUS_SET = new Set(TICKET_DECISION_STATUSES);
 
 const insertHistory = async (
     connection,
@@ -21,10 +25,6 @@ const insertHistory = async (
     );
 };
 
-/**
- * Inserts a new support ticket and its initial history entry inside an existing transaction.
- * Used by the user-facing reinstatement request flow so every appeal becomes a ticket.
- */
 export const insertSupportTicketWithConnection = async (
     connection,
     { userId, subject = DEFAULT_TICKET_SUBJECT, queryDescription, legacyRequestId = null }
@@ -54,10 +54,6 @@ export const insertSupportTicketWithConnection = async (
     return { id: ticketId, ticket_reference: ticketReference };
 };
 
-/**
- * Lists support tickets with status filter, search and pagination.
- * Also returns status counts so the admin UI can show pending appeal totals.
- */
 export const listSupportTicketsModel = async ({
     search = '',
     status = 'all',
@@ -82,11 +78,16 @@ export const listSupportTicketsModel = async ({
 
     const searchWhere = searchConditions.length > 0 ? `WHERE ${searchConditions.join(' AND ')}` : '';
 
-    const safeStatus = VALID_STATUS_SET.has(status) ? status : 'all';
+    const safeStatus = VALID_FILTER_SET.has(status) ? status : 'all';
     const listConditions = [...searchConditions];
     const listParams = [...searchParams];
 
-    if (safeStatus !== 'all') {
+    if (DECISION_STATUS_SET.has(safeStatus)) {
+        listConditions.push("st.status = 'closed' AND st.decision = ?");
+        listParams.push(safeStatus);
+    } else if (safeStatus === 'closed') {
+        listConditions.push("st.status = 'closed' AND st.decision IS NULL");
+    } else if (safeStatus !== 'all') {
         listConditions.push('st.status = ?');
         listParams.push(safeStatus);
     }
@@ -107,9 +108,11 @@ export const listSupportTicketsModel = async ({
         `SELECT
             COUNT(*) AS all_count,
             SUM(CASE WHEN st.status = 'open' THEN 1 ELSE 0 END) AS open_count,
-            SUM(CASE WHEN st.status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress_count,
+            SUM(CASE WHEN st.status = 'viewed' THEN 1 ELSE 0 END) AS viewed_count,
             SUM(CASE WHEN st.status = 'resolved' THEN 1 ELSE 0 END) AS resolved_count,
-            SUM(CASE WHEN st.status = 'closed' THEN 1 ELSE 0 END) AS closed_count
+            SUM(CASE WHEN st.status = 'closed' AND st.decision = 'reinstated' THEN 1 ELSE 0 END) AS reinstated_count,
+            SUM(CASE WHEN st.status = 'closed' AND st.decision = 'kept_suspended' THEN 1 ELSE 0 END) AS kept_suspended_count,
+            SUM(CASE WHEN st.status = 'closed' AND st.decision IS NULL THEN 1 ELSE 0 END) AS closed_count
          FROM support_tickets st
          INNER JOIN users u ON u.id = st.user_id
          ${searchWhere}`,
@@ -150,8 +153,10 @@ export const listSupportTicketsModel = async ({
         counts: {
             all: Number(statusCounts.all_count || 0),
             open: Number(statusCounts.open_count || 0),
-            in_progress: Number(statusCounts.in_progress_count || 0),
+            viewed: Number(statusCounts.viewed_count || 0),
             resolved: Number(statusCounts.resolved_count || 0),
+            reinstated: Number(statusCounts.reinstated_count || 0),
+            kept_suspended: Number(statusCounts.kept_suspended_count || 0),
             closed: Number(statusCounts.closed_count || 0),
         },
         pagination: {
@@ -163,9 +168,6 @@ export const listSupportTicketsModel = async ({
     };
 };
 
-/**
- * Returns a single support ticket with user information and full history.
- */
 export const getSupportTicketByIdModel = async (ticketId) => {
     const [rows] = await pool.execute(
         `SELECT
@@ -242,10 +244,47 @@ export const getSupportTicketByIdModel = async (ticketId) => {
     };
 };
 
-/**
- * Updates a ticket's status and/or records a handling note.
- * Closed tickets are final and cannot be edited or reopened (PCC-43).
- */
+export const markSupportTicketViewedModel = async ({ ticketId, adminId = null }) => {
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+
+        const [rows] = await connection.execute(
+            `SELECT id, status FROM support_tickets WHERE id = ? FOR UPDATE`,
+            [ticketId]
+        );
+        const ticket = rows[0];
+        if (!ticket || ticket.status !== 'open') {
+            await connection.rollback();
+            return false;
+        }
+
+        await connection.execute(
+            `UPDATE support_tickets
+             SET status = 'viewed', updated_at = NOW()
+             WHERE id = ?`,
+            [ticketId]
+        );
+
+        await insertHistory(connection, {
+            ticketId,
+            adminId,
+            action: 'viewed',
+            fromStatus: 'open',
+            toStatus: 'viewed',
+            note: 'Ticket opened and viewed by admin.',
+        });
+
+        await connection.commit();
+        return true;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+};
+
 export const updateSupportTicketModel = async ({ ticketId, status, note, adminId }) => {
     const connection = await pool.getConnection();
 
@@ -308,7 +347,6 @@ export const updateSupportTicketModel = async ({ ticketId, status, note, adminId
             );
             params.push(adminId, cleanNote);
         } else if (statusChanged) {
-            // Moving back to open / in progress reopens the resolution fields.
             fields.push('resolved_at = NULL', 'resolution_note = NULL');
         }
 
@@ -334,7 +372,6 @@ export const updateSupportTicketModel = async ({ ticketId, status, note, adminId
             note: cleanNote,
         });
 
-        // Keep the legacy reinstatement request table in sync for mobile/admin compatibility.
         if (statusChanged && isClosed && ticket.legacy_request_id) {
             await connection.execute(
                 `UPDATE user_reinstate_requests
@@ -359,11 +396,6 @@ export const updateSupportTicketModel = async ({ ticketId, status, note, adminId
     }
 };
 
-/**
- * Records the admin's final decision on an appeal ticket.
- * - reinstate: reactivates the user account, closes the ticket, returns data for the notice email
- * - keep_suspended: keeps the account suspended and closes the ticket
- */
 export const decideSupportTicketModel = async ({ ticketId, decision, note, adminId }) => {
     const connection = await pool.getConnection();
 
@@ -403,24 +435,17 @@ export const decideSupportTicketModel = async ({ ticketId, decision, note, admin
         }
 
         const isReinstate = decision === 'reinstate';
-
-        if (isReinstate && ticket.user_status !== 'suspended') {
-            await connection.rollback();
-            return {
-                error: 'USER_NOT_SUSPENDED',
-                statusCode: 409,
-                message: 'User is no longer suspended; the account may already have been reinstated',
-            };
-        }
-
+        const alreadyActive = isReinstate && ticket.user_status !== 'suspended';
         const ticketDecision = isReinstate ? 'reinstated' : 'kept_suspended';
         const resolutionNote =
             note?.trim() ||
             (isReinstate
-                ? 'Appeal approved. Account reinstated and listings are visible again.'
+                ? alreadyActive
+                    ? 'Appeal approved. Account was already reinstated; ticket closed as reinstated.'
+                    : 'Appeal approved. Account reinstated and listings are visible again.'
                 : 'Appeal reviewed. Account remains suspended.');
 
-        if (isReinstate) {
+        if (isReinstate && !alreadyActive) {
             await connection.execute(
                 `UPDATE users
                  SET status = 'active',
@@ -477,6 +502,7 @@ export const decideSupportTicketModel = async ({ ticketId, decision, note, admin
             resolutionNote,
             previousStatus: ticket.status,
             noticeRequired: isReinstate,
+            alreadyActive,
         };
     } catch (error) {
         await connection.rollback();
@@ -486,9 +512,6 @@ export const decideSupportTicketModel = async ({ ticketId, decision, note, admin
     }
 };
 
-/**
- * Appends a non-status history entry (for example, reinstatement email outcome).
- */
 export const addSupportTicketHistoryModel = async ({
     ticketId,
     adminId = null,

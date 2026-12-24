@@ -3,6 +3,7 @@ import { AppError } from '../utils/AppError.js';
 import {
     listSupportTicketsModel,
     getSupportTicketByIdModel,
+    markSupportTicketViewedModel,
     updateSupportTicketModel,
     decideSupportTicketModel,
     addSupportTicketHistoryModel,
@@ -22,10 +23,9 @@ const withPermissionFlags = (ticket, admin) => ({
     permissions: getPermissionFlags(admin),
 });
 
-/**
- * GET /api/v1/admin/support-tickets
- * Lists support tickets with search, status filter, sorting and pagination.
- */
+
+//  GET /api/v1/admin/support-tickets
+
 export const getSupportTickets = async (req, res, next) => {
     try {
         const { search = '', status = 'all', sort_by = 'newest' } = req.query;
@@ -45,15 +45,23 @@ export const getSupportTickets = async (req, res, next) => {
     }
 };
 
-/**
- * GET /api/v1/admin/support-tickets/:id
- * Returns full ticket details, user information, suspension reason and history.
- */
+//  GET /api/v1/admin/support-tickets/:id
+
 export const getSupportTicketById = async (req, res, next) => {
     try {
-        const ticket = await getSupportTicketByIdModel(req.params.id);
+        let ticket = await getSupportTicketByIdModel(req.params.id);
         if (!ticket) {
             throw new AppError(404, 'TICKET_NOT_FOUND', 'Support ticket not found');
+        }
+
+        if (ticket.status === 'open') {
+            const marked = await markSupportTicketViewedModel({
+                ticketId: ticket.id,
+                adminId: req.admin?.id || null,
+            });
+            if (marked) {
+                ticket = await getSupportTicketByIdModel(req.params.id);
+            }
         }
 
         return sendSuccess(
@@ -67,10 +75,8 @@ export const getSupportTicketById = async (req, res, next) => {
     }
 };
 
-/**
- * PATCH /api/v1/admin/support-tickets/:id
- * Updates the ticket status and records a handling / resolution note.
- */
+// PATCH /api/v1/admin/support-tickets/:id
+
 export const updateSupportTicket = async (req, res, next) => {
     try {
         const { status, note } = req.body || {};
@@ -110,11 +116,8 @@ export const updateSupportTicket = async (req, res, next) => {
     }
 };
 
-/**
- * POST /api/v1/admin/support-tickets/:id/decision
- * Final appeal decision: reinstate the account or keep it suspended.
- * Reinstating additionally requires the Reinstate Users permission.
- */
+// POST /api/v1/admin/support-tickets/:id/decision
+
 export const decideSupportTicket = async (req, res, next) => {
     try {
         const { decision, note } = req.body || {};
@@ -213,14 +216,107 @@ export const decideSupportTicket = async (req, res, next) => {
 
         let message;
         if (decision === 'reinstate') {
-            message = noticeSent
-                ? 'Account reinstated, listings are visible and the reinstatement notice was sent'
-                : 'Account reinstated and ticket closed, but the reinstatement notice could not be sent';
+            message = result.alreadyActive
+                ? noticeSent
+                    ? 'Ticket closed as reinstated. The account was already active, and the reinstatement notice was sent'
+                    : 'Ticket closed as reinstated. The account was already active, but the reinstatement notice could not be sent'
+                : noticeSent
+                    ? 'Account reinstated, listings are visible and the reinstatement notice was sent'
+                    : 'Account reinstated and ticket closed, but the reinstatement notice could not be sent';
         } else {
             message = noticeSent
                 ? 'Ticket closed. The account remains suspended and the decision email was sent'
                 : 'Ticket closed. The account remains suspended, but the decision email could not be sent';
         }
+
+        return sendSuccess(res, data, message, 200);
+    } catch (error) {
+        next(error);
+    }
+};
+
+//  POST /api/v1/admin/support-tickets/:id/resend-notice
+
+export const resendDecisionNotice = async (req, res, next) => {
+    try {
+        const ticketId = Number(req.params.id);
+        const ticket = await getSupportTicketByIdModel(ticketId);
+        if (!ticket) {
+            throw new AppError(404, 'TICKET_NOT_FOUND', 'Support ticket not found');
+        }
+        if (ticket.status !== 'closed' || !ticket.decision) {
+            throw new AppError(
+                409,
+                'DECISION_NOT_FINAL',
+                'The decision notice can only be resent after a final decision is recorded'
+            );
+        }
+
+        const isReinstatement = ticket.decision === 'reinstated';
+        const email = ticket.user?.email;
+
+        if (!email) {
+            throw new AppError(
+                400,
+                'USER_EMAIL_MISSING',
+                'This user has no email address on record to send the notice to'
+            );
+        }
+
+        let noticeSent = false;
+        try {
+            if (isReinstatement) {
+                await sendReinstatementEmail({
+                    to: email,
+                    userName: ticket.user?.name,
+                    ticketReference: ticket.ticket_reference,
+                });
+            } else {
+                await sendKeepSuspendedEmail({
+                    to: email,
+                    userName: ticket.user?.name,
+                    ticketReference: ticket.ticket_reference,
+                    reason: ticket.resolution_note,
+                });
+            }
+            noticeSent = true;
+            await addSupportTicketHistoryModel({
+                ticketId,
+                adminId: req.admin.id,
+                action: isReinstatement ? 'reinstatement_notice_sent' : 'suspension_notice_sent',
+                fromStatus: 'closed',
+                toStatus: 'closed',
+                note: isReinstatement
+                    ? `Reinstatement notice resent to ${email}.`
+                    : `Decision email resent to ${email}.`,
+            });
+        } catch {
+            noticeSent = false;
+            await addSupportTicketHistoryModel({
+                ticketId,
+                adminId: req.admin.id,
+                action: isReinstatement ? 'reinstatement_notice_failed' : 'suspension_notice_failed',
+                fromStatus: 'closed',
+                toStatus: 'closed',
+                note: isReinstatement
+                    ? `Reinstatement notice could not be sent to ${email}.`
+                    : `Decision email could not be sent to ${email}.`,
+            });
+        }
+
+        const updated = await getSupportTicketByIdModel(ticketId);
+        const data = {
+            ...withPermissionFlags(updated, req.admin),
+            notice_sent: noticeSent,
+        };
+
+        const message = noticeSent
+            ? isReinstatement
+                ? `Reinstatement notice sent to ${email}`
+                : `Decision email sent to ${email}`
+            : isReinstatement
+                ? 'Reinstatement notice could not be sent. You can copy the user email and notify them manually'
+                : 'Decision email could not be sent. You can copy the user email and notify them manually';
 
         return sendSuccess(res, data, message, 200);
     } catch (error) {

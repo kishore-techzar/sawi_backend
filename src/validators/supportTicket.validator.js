@@ -12,9 +12,6 @@ const ticketIdParamsSchema = z.object({
         .positive('Ticket ID must be a positive number'),
 });
 
-/**
- * GET /api/v1/admin/support-tickets
- */
 export const listSupportTicketsSchema = z.object({
     query: z.object({
         search: z.string().trim().max(100, 'Search must not exceed 100 characters').optional().default(''),
@@ -25,17 +22,10 @@ export const listSupportTicketsSchema = z.object({
     }),
 });
 
-/**
- * GET /api/v1/admin/support-tickets/:id
- */
 export const supportTicketIdSchema = z.object({
     params: ticketIdParamsSchema,
 });
 
-/**
- * PATCH /api/v1/admin/support-tickets/:id
- * Status and/or handling note. A resolution note is mandatory when resolving or closing.
- */
 export const updateSupportTicketSchema = z.object({
     params: ticketIdParamsSchema,
     body: z
@@ -72,9 +62,6 @@ export const updateSupportTicketSchema = z.object({
         }),
 });
 
-/**
- * POST /api/v1/admin/support-tickets/:id/decision
- */
 export const decideSupportTicketSchema = z.object({
     params: ticketIdParamsSchema,
     body: z.object({

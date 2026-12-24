@@ -152,9 +152,8 @@ const escapeHtml = (value = '') =>
         "'": '&#39;',
     }[char]));
 
-/**
- * Sends the reinstatement notice after an admin approves an appeal ticket.
- */
+//  Sends the reinstatement notice after an admin approves an appeal ticket.
+
 export async function sendReinstatementEmail({ to, userName, ticketReference }) {
     try {
         if (!process.env.SMTP_HOST || !process.env.SMTP_USER) {
@@ -179,35 +178,49 @@ export async function sendReinstatementEmail({ to, userName, ticketReference }) 
   <title>${subject}</title>
 </head>
 <body style="margin:0;padding:0;background-color:#F4F6F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F4F6F8;padding:32px 16px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F4F6F8;padding:20px 12px;">
     <tr>
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #E5E7EB;">
           <tr>
-            <td style="padding:14px 24px;background-color:#46050D;border-bottom:1px solid #1F2937;">
+            <td style="padding:12px 20px;background-color:#46050D;border-bottom:1px solid #1F2937;">
               ${headerLogo}
             </td>
           </tr>
           <tr>
-            <td style="padding:28px 32px;">
-              <h2 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#111827;">Your SAWI account is active again</h2>
-              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B5563;">Hi ${safeName},</p>
-              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B5563;">
+            <td style="padding:16px 20px 0;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;">
+                <tr>
+                  <td style="padding:10px 14px 6px;">
+                    <span style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#047857;">Ticket ID</span><br />
+                    <strong style="font-size:15px;color:#065F46;word-break:break-word;">${safeReference || 'N/A'}</strong>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:8px 14px 10px;border-top:1px solid #A7F3D0;">
+                    <span style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#047857;">Response</span><br />
+                    <strong style="font-size:14px;color:#065F46;">Appeal approved &mdash; Account reinstated</strong>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 20px 24px;">
+              <h2 style="margin:0 0 12px;font-size:18px;font-weight:700;color:#111827;">Your SAWI account is active again</h2>
+              <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#4B5563;">Hi ${safeName},</p>
+              <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#4B5563;">
                 We have reviewed your reinstatement request and reinstated your SAWI account. You can sign in again, and your listings are visible on the marketplace.
               </p>
-              <div style="margin:0 0 20px;padding:14px 16px;background-color:#F8FAFC;border:1px dashed #46050D;border-radius:8px;">
-                <span style="font-size:13px;color:#6B7280;">Support ticket reference</span><br />
-                <strong style="font-size:16px;color:#46050D;">${safeReference}</strong>
-              </div>
               <p style="margin:0;font-size:13px;line-height:1.6;color:#6B7280;">
                 Please continue to follow our community guidelines. If you have any questions, reply to this email or contact our support team.
               </p>
             </td>
           </tr>
           <tr>
-            <td style="padding:18px 32px;background-color:#F9FAFB;border-top:1px solid #E5E7EB;">
-              <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#111827;">From Team SAWI</p>
-              <p style="margin:0 0 12px;font-size:12px;color:#6B7280;">SAWI UAE Marketplace - Buy &amp; Sell Locally with Confidence</p>
+            <td style="padding:14px 20px;background-color:#F9FAFB;border-top:1px solid #E5E7EB;">
+              <p style="margin:0 0 4px;font-size:13px;font-weight:600;color:#111827;">From Team SAWI</p>
+              <p style="margin:0 0 8px;font-size:12px;color:#6B7280;">SAWI UAE Marketplace - Buy &amp; Sell Locally with Confidence</p>
               <p style="margin:0;font-size:11px;color:#9CA3AF;">&copy; ${year} SAWI. All rights reserved. This is an automated message, please do not reply directly.</p>
             </td>
           </tr>
@@ -247,10 +260,8 @@ export async function sendReinstatementEmail({ to, userName, ticketReference }) 
     }
 }
 
-/**
- * Sends the decision notice when an admin keeps an account suspended after
- * reviewing an appeal ticket. The admin-provided reason is included in the email.
- */
+//  Sends the decision notice when an admin keeps an account suspended afterreviewing an appeal ticket. The admin-provided reason is included in the email.
+
 export async function sendKeepSuspendedEmail({ to, userName, ticketReference, reason }) {
     try {
         if (!process.env.SMTP_HOST || !process.env.SMTP_USER) {
@@ -276,29 +287,43 @@ export async function sendKeepSuspendedEmail({ to, userName, ticketReference, re
   <title>${subject}</title>
 </head>
 <body style="margin:0;padding:0;background-color:#F4F6F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F4F6F8;padding:32px 16px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F4F6F8;padding:20px 12px;">
     <tr>
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #E5E7EB;">
           <tr>
-            <td style="padding:14px 24px;background-color:#46050D;border-bottom:1px solid #1F2937;">
+            <td style="padding:12px 20px;background-color:#46050D;border-bottom:1px solid #1F2937;">
               ${headerLogo}
             </td>
           </tr>
           <tr>
-            <td style="padding:28px 32px;">
-              <h2 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#111827;">Your account remains suspended</h2>
-              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B5563;">Hi ${safeName},</p>
-              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B5563;">
+            <td style="padding:16px 20px 0;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FEF2F2;border:1px solid #FECACA;border-radius:8px;">
+                <tr>
+                  <td style="padding:10px 14px 6px;">
+                    <span style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#B91C1C;">Ticket ID</span><br />
+                    <strong style="font-size:15px;color:#991B1B;word-break:break-word;">${safeReference || 'N/A'}</strong>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:8px 14px 10px;border-top:1px solid #FECACA;">
+                    <span style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#B91C1C;">Response</span><br />
+                    <strong style="font-size:14px;color:#991B1B;">Appeal reviewed &mdash; Account remains suspended</strong>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 20px 24px;">
+              <h2 style="margin:0 0 12px;font-size:18px;font-weight:700;color:#111827;">Your account remains suspended</h2>
+              <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#4B5563;">Hi ${safeName},</p>
+              <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#4B5563;">
                 We have reviewed your reinstatement request. After review, your SAWI account will remain suspended.
               </p>
-              <div style="margin:0 0 20px;padding:14px 16px;background-color:#F8FAFC;border:1px dashed #46050D;border-radius:8px;">
-                <span style="font-size:13px;color:#6B7280;">Reason</span><br />
-                <span style="font-size:14px;line-height:1.6;color:#111827;white-space:pre-line;">${safeReason}</span>
-              </div>
-              <div style="margin:0 0 20px;padding:14px 16px;background-color:#F8FAFC;border:1px solid #E5E7EB;border-radius:8px;">
-                <span style="font-size:13px;color:#6B7280;">Support ticket reference</span><br />
-                <strong style="font-size:16px;color:#46050D;">${safeReference}</strong>
+              <div style="margin:0 0 16px;padding:12px 14px;background-color:#F8FAFC;border:1px dashed #46050D;border-radius:8px;">
+                <span style="font-size:12px;color:#6B7280;">Reason</span><br />
+                <span style="font-size:14px;line-height:1.6;color:#111827;white-space:pre-line;word-break:break-word;">${safeReason}</span>
               </div>
               <p style="margin:0;font-size:13px;line-height:1.6;color:#6B7280;">
                 If you have any questions, reply to this email or contact our support team.
@@ -306,9 +331,9 @@ export async function sendKeepSuspendedEmail({ to, userName, ticketReference, re
             </td>
           </tr>
           <tr>
-            <td style="padding:18px 32px;background-color:#F9FAFB;border-top:1px solid #E5E7EB;">
-              <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#111827;">From Team SAWI</p>
-              <p style="margin:0 0 12px;font-size:12px;color:#6B7280;">SAWI UAE Marketplace - Buy &amp; Sell Locally with Confidence</p>
+            <td style="padding:14px 20px;background-color:#F9FAFB;border-top:1px solid #E5E7EB;">
+              <p style="margin:0 0 4px;font-size:13px;font-weight:600;color:#111827;">From Team SAWI</p>
+              <p style="margin:0 0 8px;font-size:12px;color:#6B7280;">SAWI UAE Marketplace - Buy &amp; Sell Locally with Confidence</p>
               <p style="margin:0;font-size:11px;color:#9CA3AF;">&copy; ${year} SAWI. All rights reserved. This is an automated message, please do not reply directly.</p>
             </td>
           </tr>
@@ -340,6 +365,119 @@ export async function sendKeepSuspendedEmail({ to, userName, ticketReference, re
         return await transporter.sendMail(mailOptions);
     } catch (error) {
         console.error('[KEEP SUSPENDED EMAIL ERROR]', {
+            message: error.message,
+            code: error.code,
+            response: error.response,
+        });
+        throw error;
+    }
+}
+
+//  Sends the initial notice when an admin suspends a user account, including the suspension reason and the ticket reference when one is available.
+
+export async function sendAccountSuspendedEmail({ to, userName, reason, ticketReference = '' }) {
+    try {
+        if (!process.env.SMTP_HOST || !process.env.SMTP_USER) {
+            throw new Error('SMTP configuration is missing');
+        }
+
+        const safeName = escapeHtml(userName || 'there');
+        const safeReason = escapeHtml(reason || '').replace(/\r?\n/g, '<br />');
+        const safeReference = escapeHtml(ticketReference || '');
+        const year = new Date().getFullYear();
+        const hasLogoFile = fs.existsSync(LOGO_FILE_PATH);
+        const headerLogo = hasLogoFile
+            ? `<img src="cid:sawi-logo" alt="SAWI" width="136" style="display:block;width:136px;height:auto;border:0;outline:none;text-decoration:none;" />`
+            : `<span style="font-size:20px;font-weight:800;letter-spacing:2px;color:#FACC15;">SAWI</span>`;
+
+        const subject = 'SAWI - Your account has been suspended';
+        const html = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${subject}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F4F6F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F4F6F8;padding:20px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #E5E7EB;">
+          <tr>
+            <td style="padding:12px 20px;background-color:#46050D;border-bottom:1px solid #1F2937;">
+              ${headerLogo}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 20px 0;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FEF2F2;border:1px solid #FECACA;border-radius:8px;">
+                <tr>
+                  <td style="padding:10px 14px 6px;">
+                    <span style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#B91C1C;">${safeReference ? 'Ticket ID' : 'Account Status'}</span><br />
+                    <strong style="font-size:15px;color:#991B1B;word-break:break-word;">${safeReference || 'Suspended'}</strong>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:8px 14px 10px;border-top:1px solid #FECACA;">
+                    ${safeReference ? '<span style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#B91C1C;">Response</span><br />' : ''}
+                    <strong style="font-size:14px;color:#991B1B;">Account suspended</strong>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 20px 24px;">
+              <h2 style="margin:0 0 12px;font-size:18px;font-weight:700;color:#111827;">Your SAWI account has been suspended</h2>
+              <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#4B5563;">Hi ${safeName},</p>
+              <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#4B5563;">
+                Your SAWI account has been suspended and you have been signed out. You will not be able to post, comment or message while the account is suspended.
+              </p>
+              <div style="margin:0 0 16px;padding:12px 14px;background-color:#F8FAFC;border:1px dashed #46050D;border-radius:8px;">
+                <span style="font-size:12px;color:#6B7280;">Reason</span><br />
+                <span style="font-size:14px;line-height:1.6;color:#111827;white-space:pre-line;word-break:break-word;">${safeReason}</span>
+              </div>
+              <p style="margin:0;font-size:13px;line-height:1.6;color:#6B7280;">
+                If you believe this was a mistake or want to appeal, you can submit a reinstatement request from the sign-in screen. If you have any questions, reply to this email or contact our support team.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 20px;background-color:#F9FAFB;border-top:1px solid #E5E7EB;">
+              <p style="margin:0 0 4px;font-size:13px;font-weight:600;color:#111827;">From Team SAWI</p>
+              <p style="margin:0 0 8px;font-size:12px;color:#6B7280;">SAWI UAE Marketplace - Buy &amp; Sell Locally with Confidence</p>
+              <p style="margin:0;font-size:11px;color:#9CA3AF;">&copy; ${year} SAWI. All rights reserved. This is an automated message, please do not reply directly.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+        const mailOptions = {
+            from: process.env.MAIL_FROM || `"SAWI" <${process.env.SMTP_USER}>`,
+            to,
+            subject,
+            text: `Hi ${userName || 'there'}, your SAWI account has been suspended.\n\nReason: ${reason || ''}${ticketReference ? `\n\nSupport ticket reference: ${ticketReference}` : ''}\n\nIf you want to appeal, submit a reinstatement request from the sign-in screen.\n\nFrom Team SAWI`,
+            html,
+        };
+
+        if (hasLogoFile) {
+            mailOptions.attachments = [
+                {
+                    filename: 'sawi-logo.png',
+                    path: LOGO_FILE_PATH,
+                    cid: 'sawi-logo',
+                },
+            ];
+        }
+
+        return await transporter.sendMail(mailOptions);
+    } catch (error) {
+        console.error('[ACCOUNT SUSPENDED EMAIL ERROR]', {
             message: error.message,
             code: error.code,
             response: error.response,
