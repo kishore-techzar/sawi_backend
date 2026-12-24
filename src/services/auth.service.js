@@ -7,12 +7,33 @@ import { AppError } from '../utils/AppError.js';
 import { OAuth2Client } from 'google-auth-library';
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
-const assertAccountActive = (user) => {
+const APPEAL_STATUS_MESSAGES = {
+    open: 'Your reinstatement request is pending review.',
+    in_progress: 'Your reinstatement request is currently in progress.',
+    resolved: 'Your appeal has been reviewed and is awaiting final closure.',
+};
+
+const assertAccountActive = (user, ticket = null) => {
     if (user.status === 'suspended') {
-        const message = user.suspension_reason
+        let message = user.suspension_reason
             ? `Your account is suspended. Reason: ${user.suspension_reason}`
             : 'Your account is suspended. Please contact support.';
-        throw new AppError(403, 'ACCOUNT_SUSPENDED', message);
+
+        if (ticket?.status && APPEAL_STATUS_MESSAGES[ticket.status]) {
+            message = `${message} ${APPEAL_STATUS_MESSAGES[ticket.status]}`;
+        } else if (ticket?.status === 'closed' && ticket?.decision === 'kept_suspended') {
+            message = `${message} Your reinstatement request was reviewed and the account remains suspended.`;
+        }
+
+        const details = ticket
+            ? {
+                  appeal_status: ticket.status,
+                  appeal_decision: ticket.decision || null,
+                  ticket_reference: ticket.ticket_reference,
+              }
+            : undefined;
+
+        throw new AppError(403, 'ACCOUNT_SUSPENDED', message, details);
     }
 
     if (user.status !== 'active') {
@@ -145,7 +166,10 @@ if (!user) {
             throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
         }
 
-        assertAccountActive(user);
+        const ticket = user.status === 'suspended'
+            ? await this.model.findLatestSupportTicketStatus(user.id)
+            : null;
+        assertAccountActive(user, ticket);
 
         if (user.status !== 'active') {
             throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'This account is not available');
@@ -205,7 +229,10 @@ if (!user) {
             });
         }
 
-        assertAccountActive(user);
+        const ticket = user.status === 'suspended'
+            ? await this.model.findLatestSupportTicketStatus(user.id)
+            : null;
+        assertAccountActive(user, ticket);
 
         await this.model.updateLastLogin(user.id);
         return { user: safeUser(user), ...(await this.issueTokens(user, rememberMe)) };
@@ -403,7 +430,7 @@ if (!user) {
             );
         }
 
-        const requestId = await this.model.createReinstateRequest({
+        const { requestId, ticketId, ticketReference } = await this.model.createReinstateRequest({
             userId: user.id,
             email: user.email,
             message,
@@ -411,6 +438,8 @@ if (!user) {
 
         return {
             requestId,
+            ticketId,
+            ticketReference,
             estimatedReviewTime: '24–48 hours',
             message: 'Reinstatement request submitted. Our team will review it within 1–2 business days.',
         };

@@ -2,7 +2,6 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 
-// Mandatory security check: Fail fast if secrets are missing
 if (!process.env.JWT_ACCESS_SECRET) {
     throw new Error('FATAL: JWT_ACCESS_SECRET is strictly required in .env');
 }
@@ -29,10 +28,8 @@ const config = {
     },
     jwt: {
         accessSecret: process.env.JWT_ACCESS_SECRET,
-
-        // Admin
         adminAccessExpiresIn:
-            process.env.ADMIN_JWT_ACCESS_EXPIRES_IN || '15m',
+            process.env.ADMIN_JWT_ACCESS_EXPIRES_IN || '30m',
 
         adminRefreshExpiresHours:
             Number(process.env.ADMIN_REFRESH_TOKEN_EXPIRES_HOURS) || 8,

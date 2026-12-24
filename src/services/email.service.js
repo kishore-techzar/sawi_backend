@@ -143,3 +143,207 @@ export async function sendOtpEmail(to, otp, purpose = 'reset') {
         throw error;
     }
 }
+const escapeHtml = (value = '') =>
+    String(value).replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+    }[char]));
+
+/**
+ * Sends the reinstatement notice after an admin approves an appeal ticket.
+ */
+export async function sendReinstatementEmail({ to, userName, ticketReference }) {
+    try {
+        if (!process.env.SMTP_HOST || !process.env.SMTP_USER) {
+            throw new Error('SMTP configuration is missing');
+        }
+
+        const safeName = escapeHtml(userName || 'there');
+        const safeReference = escapeHtml(ticketReference || '');
+        const year = new Date().getFullYear();
+        const hasLogoFile = fs.existsSync(LOGO_FILE_PATH);
+        const headerLogo = hasLogoFile
+            ? `<img src="cid:sawi-logo" alt="SAWI" width="136" style="display:block;width:136px;height:auto;border:0;outline:none;text-decoration:none;" />`
+            : `<span style="font-size:20px;font-weight:800;letter-spacing:2px;color:#FACC15;">SAWI</span>`;
+
+        const subject = 'SAWI - Your account has been reinstated';
+        const html = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${subject}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F4F6F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F4F6F8;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #E5E7EB;">
+          <tr>
+            <td style="padding:14px 24px;background-color:#46050D;border-bottom:1px solid #1F2937;">
+              ${headerLogo}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px;">
+              <h2 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#111827;">Your SAWI account is active again</h2>
+              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B5563;">Hi ${safeName},</p>
+              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B5563;">
+                We have reviewed your reinstatement request and reinstated your SAWI account. You can sign in again, and your listings are visible on the marketplace.
+              </p>
+              <div style="margin:0 0 20px;padding:14px 16px;background-color:#F8FAFC;border:1px dashed #46050D;border-radius:8px;">
+                <span style="font-size:13px;color:#6B7280;">Support ticket reference</span><br />
+                <strong style="font-size:16px;color:#46050D;">${safeReference}</strong>
+              </div>
+              <p style="margin:0;font-size:13px;line-height:1.6;color:#6B7280;">
+                Please continue to follow our community guidelines. If you have any questions, reply to this email or contact our support team.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background-color:#F9FAFB;border-top:1px solid #E5E7EB;">
+              <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#111827;">From Team SAWI</p>
+              <p style="margin:0 0 12px;font-size:12px;color:#6B7280;">SAWI UAE Marketplace - Buy &amp; Sell Locally with Confidence</p>
+              <p style="margin:0;font-size:11px;color:#9CA3AF;">&copy; ${year} SAWI. All rights reserved. This is an automated message, please do not reply directly.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+        const mailOptions = {
+            from: process.env.MAIL_FROM || `"SAWI" <${process.env.SMTP_USER}>`,
+            to,
+            subject,
+            text: `Hi ${userName || 'there'}, your SAWI account has been reinstated. Your listings are visible again. Support ticket reference: ${ticketReference || ''}. From Team SAWI`,
+            html,
+        };
+
+        if (hasLogoFile) {
+            mailOptions.attachments = [
+                {
+                    filename: 'sawi-logo.png',
+                    path: LOGO_FILE_PATH,
+                    cid: 'sawi-logo',
+                },
+            ];
+        }
+
+        return await transporter.sendMail(mailOptions);
+    } catch (error) {
+        console.error('[REINSTATEMENT EMAIL ERROR]', {
+            message: error.message,
+            code: error.code,
+            response: error.response,
+        });
+        throw error;
+    }
+}
+
+/**
+ * Sends the decision notice when an admin keeps an account suspended after
+ * reviewing an appeal ticket. The admin-provided reason is included in the email.
+ */
+export async function sendKeepSuspendedEmail({ to, userName, ticketReference, reason }) {
+    try {
+        if (!process.env.SMTP_HOST || !process.env.SMTP_USER) {
+            throw new Error('SMTP configuration is missing');
+        }
+
+        const safeName = escapeHtml(userName || 'there');
+        const safeReference = escapeHtml(ticketReference || '');
+        const safeReason = escapeHtml(reason || '').replace(/\r?\n/g, '<br />');
+        const year = new Date().getFullYear();
+        const hasLogoFile = fs.existsSync(LOGO_FILE_PATH);
+        const headerLogo = hasLogoFile
+            ? `<img src="cid:sawi-logo" alt="SAWI" width="136" style="display:block;width:136px;height:auto;border:0;outline:none;text-decoration:none;" />`
+            : `<span style="font-size:20px;font-weight:800;letter-spacing:2px;color:#FACC15;">SAWI</span>`;
+
+        const subject = 'SAWI - Update on your reinstatement request';
+        const html = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${subject}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F4F6F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F4F6F8;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #E5E7EB;">
+          <tr>
+            <td style="padding:14px 24px;background-color:#46050D;border-bottom:1px solid #1F2937;">
+              ${headerLogo}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px;">
+              <h2 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#111827;">Your account remains suspended</h2>
+              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B5563;">Hi ${safeName},</p>
+              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B5563;">
+                We have reviewed your reinstatement request. After review, your SAWI account will remain suspended.
+              </p>
+              <div style="margin:0 0 20px;padding:14px 16px;background-color:#F8FAFC;border:1px dashed #46050D;border-radius:8px;">
+                <span style="font-size:13px;color:#6B7280;">Reason</span><br />
+                <span style="font-size:14px;line-height:1.6;color:#111827;white-space:pre-line;">${safeReason}</span>
+              </div>
+              <div style="margin:0 0 20px;padding:14px 16px;background-color:#F8FAFC;border:1px solid #E5E7EB;border-radius:8px;">
+                <span style="font-size:13px;color:#6B7280;">Support ticket reference</span><br />
+                <strong style="font-size:16px;color:#46050D;">${safeReference}</strong>
+              </div>
+              <p style="margin:0;font-size:13px;line-height:1.6;color:#6B7280;">
+                If you have any questions, reply to this email or contact our support team.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background-color:#F9FAFB;border-top:1px solid #E5E7EB;">
+              <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#111827;">From Team SAWI</p>
+              <p style="margin:0 0 12px;font-size:12px;color:#6B7280;">SAWI UAE Marketplace - Buy &amp; Sell Locally with Confidence</p>
+              <p style="margin:0;font-size:11px;color:#9CA3AF;">&copy; ${year} SAWI. All rights reserved. This is an automated message, please do not reply directly.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+        const mailOptions = {
+            from: process.env.MAIL_FROM || `"SAWI" <${process.env.SMTP_USER}>`,
+            to,
+            subject,
+            text: `Hi ${userName || 'there'}, we reviewed your reinstatement request and your SAWI account will remain suspended.\n\nReason: ${reason || ''}\n\nSupport ticket reference: ${ticketReference || ''}\n\nFrom Team SAWI`,
+            html,
+        };
+
+        if (hasLogoFile) {
+            mailOptions.attachments = [
+                {
+                    filename: 'sawi-logo.png',
+                    path: LOGO_FILE_PATH,
+                    cid: 'sawi-logo',
+                },
+            ];
+        }
+
+        return await transporter.sendMail(mailOptions);
+    } catch (error) {
+        console.error('[KEEP SUSPENDED EMAIL ERROR]', {
+            message: error.message,
+            code: error.code,
+            response: error.response,
+        });
+        throw error;
+    }
+}

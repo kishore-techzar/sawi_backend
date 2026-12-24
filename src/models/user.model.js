@@ -404,9 +404,47 @@ export const reviewReinstateRequestModel = async ({ requestId, action, adminId, 
                  SET status = 'active',
                      suspended_at = NULL,
                      suspended_by = NULL,
-                     suspension_reason = NULL
+                     suspension_reason = NULL,
+                     token_version = token_version + 1
                  WHERE id = ?`,
                 [request.user_id]
+            );
+        }
+
+        // Keep the linked support ticket and its history in sync with legacy reviews.
+        const [ticketRows] = await connection.execute(
+            `SELECT id, status
+             FROM support_tickets
+             WHERE legacy_request_id = ?
+             FOR UPDATE`,
+            [requestId]
+        );
+        if (ticketRows.length > 0 && ticketRows[0].status !== 'closed') {
+            const linkedTicket = ticketRows[0];
+            const decision = action === 'approve' ? 'reinstated' : 'kept_suspended';
+            const resolutionNote =
+                adminNote ||
+                (action === 'approve'
+                    ? 'Appeal approved. Account reinstated.'
+                    : 'Appeal reviewed. Account remains suspended.');
+
+            await connection.execute(
+                `UPDATE support_tickets
+                 SET status = 'closed',
+                     decision = ?,
+                     resolution_note = ?,
+                     resolved_at = COALESCE(resolved_at, NOW()),
+                     closed_at = NOW(),
+                     closed_by = ?,
+                     updated_at = NOW()
+                 WHERE id = ?`,
+                [decision, resolutionNote, adminId, linkedTicket.id]
+            );
+            await connection.execute(
+                `INSERT INTO support_ticket_history
+                    (ticket_id, admin_id, action, from_status, to_status, note)
+                 VALUES (?, ?, ?, ?, 'closed', ?)`,
+                [linkedTicket.id, adminId, decision, linkedTicket.status, resolutionNote]
             );
         }
 

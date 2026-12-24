@@ -31,7 +31,7 @@ router.get('/', requirePermission('user.view'), getUsers);
  */
 router.get('/suspension-reasons', requirePermission('user.view'), getSuspensionReasons);
 router.get('/reinstate-requests', requirePermission('user.view'), getReinstateRequests);
-router.post('/reinstate-requests/:requestId/review', requirePermission('user.delete'), reviewReinstateRequest);
+router.post('/reinstate-requests/:requestId/review', requirePermission(['user.delete', 'user.reinstate']), reviewReinstateRequest);
 
 /**
  * Dynamic ':id' routes
@@ -39,6 +39,6 @@ router.post('/reinstate-requests/:requestId/review', requirePermission('user.del
 router.get('/:id', requirePermission('user.view'), getUserById);
 router.post('/:id/warnings', requirePermission('user.update'), warnUser);
 router.post('/:id/suspend-user', requirePermission('user.delete'), suspendUser);
-router.delete('/:id/reinstate-user', requirePermission('user.delete'), reinstateUser);
+router.delete('/:id/reinstate-user', requirePermission(['user.delete', 'user.reinstate']), reinstateUser);
 
 export default router;

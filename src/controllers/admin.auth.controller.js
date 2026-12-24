@@ -135,10 +135,22 @@ export const bulkDeleteLoginHistoryEntries = async (req, res, next) => {
     }
 };
 
-/**
- * Admin Login Controller
- * POST /api/v1/admin/auth/login
- */
+const signAdminToken = (admin, sessionStart = Date.now()) => {
+    return jwt.sign(
+        {
+            id: admin.id,
+            email: admin.email,
+            roleId: admin.role_id ?? admin.role?.id,
+            roleSlug: admin.role?.slug,
+            name: admin.name,
+            sessionStart,
+        },
+        config.jwt.accessSecret,
+        {
+            expiresIn: config.jwt.adminAccessExpiresIn,
+        }
+    );
+};
 
 export const login = async (req, res, next) => {
     try {
@@ -179,19 +191,7 @@ export const login = async (req, res, next) => {
             status: 'success',
         });
 
-        const token = jwt.sign(
-            {
-                id: admin.id,
-                email: admin.email,
-                roleId: admin.role_id,
-                roleSlug: admin.role.slug,
-                name: admin.name,
-            },
-            config.jwt.accessSecret,
-            {
-                expiresIn: config.jwt.adminAccessExpiresIn
-            }
-        );
+        const token = signAdminToken(admin, Date.now());
 
         const adminProfile = {
             id: admin.id,
@@ -220,10 +220,6 @@ export const login = async (req, res, next) => {
     }
 };
 
-/**
- * Get Current Authenticated Admin Profile
- * GET /api/v1/admin/auth/me
- */
 export const getMe = async (req, res, next) => {
     try {
         return sendSuccess(
@@ -239,10 +235,6 @@ export const getMe = async (req, res, next) => {
     }
 };
 
-/**
- * Admin Logout Controller
- * POST /api/v1/admin/auth/logout
- */
 export const logout = async (req, res, next) => {
     try {
         return sendSuccess(res, null, 'Logged out successfully', 200);
@@ -251,10 +243,30 @@ export const logout = async (req, res, next) => {
     }
 };
 
+export const refresh = async (req, res, next) => {
+    try {
+        const decoded = req.adminToken || {};
+        const sessionStart = decoded.sessionStart || (decoded.iat ? decoded.iat * 1000 : Date.now());
+        const token = signAdminToken(req.admin, sessionStart);
+
+        return sendSuccess(
+            res,
+            {
+                token,
+                idleTimeoutMinutes: config.jwt.adminIdleTimeoutMinutes,
+            },
+            'Session refreshed successfully',
+            200
+        );
+    } catch (error) {
+        next(error);
+    }
+};
+
 
 export const updateProfile = async (req, res, next) => {
     try {
-        const adminId = req.admin.id; // Extracted securely from authenticateAdmin middleware session
+        const adminId = req.admin.id;
         const { name, phone } = req.body;
         const profileImage = req.body.profile_image !== undefined
             ? req.body.profile_image
@@ -286,7 +298,6 @@ export const updateProfile = async (req, res, next) => {
             queryParams
         );
 
-        // Fetch refreshed admin profile
         const updatedAdmin = await findAdminById(adminId);
 
         return sendSuccess(
@@ -300,10 +311,6 @@ export const updateProfile = async (req, res, next) => {
     }
 };
 
-/**
- * Upload Admin Profile Avatar File (with deduplication)
- * POST /api/v1/admin/auth/profile/avatar
- */
 export const uploadAvatarController = async (req, res, next) => {
     try {
         if (!req.file) {
@@ -316,13 +323,11 @@ export const uploadAvatarController = async (req, res, next) => {
             fs.mkdirSync(uploadDir, { recursive: true });
         }
 
-        // 1. Resize and optimize to WebP buffer first
         const optimizedBuffer = await sharp(req.file.buffer)
             .resize(500, 500, { fit: 'cover' })
             .webp({ quality: 85 })
             .toBuffer();
 
-        // 2. Hash optimized binary content to avoid duplicate files on disk
         const fileHash = crypto
             .createHash('sha256')
             .update(optimizedBuffer)
@@ -332,7 +337,6 @@ export const uploadAvatarController = async (req, res, next) => {
         const filename = `avatar-${fileHash}.webp`;
         const filepath = path.join(uploadDir, filename);
 
-        // 3. Only write to disk if this exact image doesn't already exist
         if (!fs.existsSync(filepath)) {
             await fs.promises.writeFile(filepath, optimizedBuffer);
         }
@@ -360,16 +364,12 @@ export const uploadAvatarController = async (req, res, next) => {
         next(error);
     }
 };
-/**
- * Change Logged-in Admin Password
- * PUT /api/v1/admin/auth/change-password
- */
+
 export const changePassword = async (req, res, next) => {
     try {
         const adminId = req.admin.id;
         const { currentPassword, newPassword } = req.body;
 
-        // Fetch admin including password hash from database
         const [rows] = await pool.query(`SELECT password FROM admins WHERE id = ?`, [adminId]);
         if (rows.length === 0) {
             throw new AppError(404, 'NOT_FOUND', 'Admin account not found');
@@ -377,13 +377,11 @@ export const changePassword = async (req, res, next) => {
 
         const admin = rows[0];
 
-        // Verify current password matches database hash
         const isPasswordValid = await bcrypt.compare(currentPassword, admin.password);
         if (!isPasswordValid) {
             throw new AppError(401, 'INVALID_PASSWORD', 'Incorrect current password provided');
         }
 
-        // Hash new password and update
         const hashedNewPassword = await bcrypt.hash(newPassword, 10);
         await pool.query(`UPDATE admins SET password = ?, updated_at = NOW() WHERE id = ?`, [hashedNewPassword, adminId]);
 

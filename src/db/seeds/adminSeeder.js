@@ -40,6 +40,11 @@ const PERMISSIONS = [
   { name: 'View Users', slug: 'user.view', module: 'users', description: 'View marketplace users' },
   { name: 'Update Users', slug: 'user.update', module: 'users', description: 'Update user profiles and statuses' },
   { name: 'Delete Users', slug: 'user.delete', module: 'users', description: 'Suspend or delete marketplace users' },
+  { name: 'Reinstate Users', slug: 'user.reinstate', module: 'users', description: 'Reinstate suspended marketplace user accounts' },
+
+  // Support Tickets module
+  { name: 'View Support Tickets', slug: 'support_ticket.view', module: 'support_tickets', description: 'View support tickets raised by suspended users' },
+  { name: 'Manage Support Tickets', slug: 'support_ticket.manage', module: 'support_tickets', description: 'Update ticket status, add handling notes, record resolutions and close tickets' },
 
   // Category module
   { name: 'View Categories', slug: 'category.view', module: 'categories', description: 'View marketplace categories and subcategories' },
@@ -107,6 +112,8 @@ export const seedAdminRBAC = async () => {
     'role.view',
     'user.view',
     'user.update',
+    'support_ticket.view',
+    'support_ticket.manage',
     'settings.view',
   ];
   for (const slug of adminPermSlugs) {
@@ -115,6 +122,24 @@ export const seedAdminRBAC = async () => {
       await pool.query(
         'INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?)',
         [adminRoleId, permId]
+      );
+    }
+  }
+
+  // Operations Manager receives appeal / moderation permissions
+  const operationsRoleId = roleMap.get('operations_manager');
+  const operationsPermSlugs = [
+    'user.view',
+    'support_ticket.view',
+    'support_ticket.manage',
+    'user.reinstate',
+  ];
+  for (const slug of operationsPermSlugs) {
+    const permId = permissionMap.get(slug);
+    if (permId) {
+      await pool.query(
+        'INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?)',
+        [operationsRoleId, permId]
       );
     }
   }

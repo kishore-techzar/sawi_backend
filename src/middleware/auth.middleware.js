@@ -4,10 +4,6 @@ import { AuthModel } from '../models/auth.model.js';
 import { AppError } from '../utils/AppError.js';
 import { findAdminById } from '../models/admin.model.js';
 
-/**
- * Middleware to authenticate Admin users using Bearer JWT tokens.
- * Decodes the token, fetches the admin, and attaches role and permission list to `req.admin`.
- */
 export const authenticateAdmin = async (req, res, next) => {
     try {
         const authHeader = req.headers.authorization;
@@ -35,6 +31,12 @@ export const authenticateAdmin = async (req, res, next) => {
             throw new AppError(401, 'INVALID_TOKEN', 'Malformed authentication token payload');
         }
 
+        const sessionStartedAt = decoded.sessionStart || (decoded.iat ? decoded.iat * 1000 : Date.now());
+        const absoluteSessionMs = config.jwt.adminAbsoluteSessionHours * 60 * 60 * 1000;
+        if (Date.now() - sessionStartedAt >= absoluteSessionMs) {
+            throw new AppError(401, 'SESSION_EXPIRED', 'Your session has expired, please log in again');
+        }
+
         const admin = await findAdminById(decoded.id);
         if (!admin) {
             throw new AppError(401, 'UNAUTHORIZED', 'Admin account associated with this token no longer exists');
@@ -45,17 +47,13 @@ export const authenticateAdmin = async (req, res, next) => {
         }
 
         req.admin = admin;
+        req.adminToken = decoded;
         next();
     } catch (error) {
         next(error);
     }
 };
 
-/**
- * Middleware for optional admin authentication.
- * If a valid Bearer token is provided, attaches `req.admin`.
- * If no token is provided or token is invalid, continues as guest/public without error.
- */
 export const optionalAuthenticateAdmin = async (req, res, next) => {
     try {
         const authHeader = req.headers.authorization;
@@ -76,8 +74,8 @@ export const optionalAuthenticateAdmin = async (req, res, next) => {
                     req.admin = admin;
                 }
             }
-        } catch {
-            // Silently continue for optional authentication if token is expired/invalid
+        } catch (error) {
+            console.log(error);
         }
 
         next();
@@ -109,7 +107,6 @@ export const authenticateUser = ({ pool, config }) => async (req, _res, next) =>
             throw new AppError(403, 'ACCOUNT_UNAVAILABLE', 'Account is suspended or unavailable');
         }
 
-        // Instant suspension check: verify token_version matches DB
         const tokenVersion = payload.token_version ?? 1;
         const currentVersion = user.token_version ?? 1;
         if (tokenVersion !== currentVersion) {

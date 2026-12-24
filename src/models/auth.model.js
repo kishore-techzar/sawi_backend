@@ -1,3 +1,5 @@
+import { insertSupportTicketWithConnection } from './supportTicket.model.js';
+
 export class AuthModel {
     constructor(pool) { this.pool = pool; }
 
@@ -433,6 +435,18 @@ export class AuthModel {
         await this.revokeAllRefreshTokens(userId);
     }
 
+    async findLatestSupportTicketStatus(userId) {
+        const [rows] = await this.pool.execute(
+            `SELECT ticket_reference, status, decision
+             FROM support_tickets
+             WHERE user_id = ?
+             ORDER BY created_at DESC, id DESC
+             LIMIT 1`,
+            [userId]
+        );
+        return rows[0] || null;
+    }
+
     // User flow reinstate
     async findPendingReinstateRequest(userId) {
         const [rows] = await this.pool.execute(
@@ -446,11 +460,37 @@ export class AuthModel {
     }
 
     async createReinstateRequest({ userId, email, message }) {
-        const [r] = await this.pool.execute(
-            `INSERT INTO user_reinstate_requests (user_id, email, message)
-             VALUES (?, ?, ?)`,
-            [userId, email, message]
-        );
-        return r.insertId;
+        const connection = await this.pool.getConnection();
+
+        try {
+            await connection.beginTransaction();
+
+            // Keep the legacy request row for existing mobile / admin compatibility
+            const [r] = await connection.execute(
+                `INSERT INTO user_reinstate_requests (user_id, email, message)
+                 VALUES (?, ?, ?)`,
+                [userId, email, message]
+            );
+            const requestId = r.insertId;
+
+            // Every appeal also becomes a first-class support ticket
+            const ticket = await insertSupportTicketWithConnection(connection, {
+                userId,
+                queryDescription: message,
+                legacyRequestId: requestId,
+            });
+
+            await connection.commit();
+            return {
+                requestId,
+                ticketId: ticket.id,
+                ticketReference: ticket.ticket_reference,
+            };
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
+        }
     }
 }
