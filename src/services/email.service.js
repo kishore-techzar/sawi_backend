@@ -418,12 +418,7 @@ export async function sendAccountSuspendedEmail({ to, userName, reason, ticketRe
                     <strong style="font-size:15px;color:#991B1B;word-break:break-word;">${safeReference || 'Suspended'}</strong>
                   </td>
                 </tr>
-                <tr>
-                  <td style="padding:8px 14px 10px;border-top:1px solid #FECACA;">
-                    ${safeReference ? '<span style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#B91C1C;">Response</span><br />' : ''}
-                    <strong style="font-size:14px;color:#991B1B;">Account suspended</strong>
-                  </td>
-                </tr>
+      
               </table>
             </td>
           </tr>
