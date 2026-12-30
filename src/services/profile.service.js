@@ -308,6 +308,100 @@ export class ProfileService {
             connection.release();
         }
     }
+
+    /**
+     * 5. Public profile for mobile "View Profile" action in chat.
+     * Exposes only public info, rating stats and latest reviews.
+     */
+    async getPublicProfile(currentUserId, targetUserId) {
+        const [rows] = await pool.query(
+            `SELECT
+                u.id,
+                u.name,
+                COALESCE(up.avatar_url, u.avatar_url) AS avatar_url,
+                up.emirate,
+                up.city,
+                up.area_name,
+                u.created_at AS member_since,
+                u.last_active_at,
+                (u.last_active_at IS NOT NULL AND u.last_active_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)) AS is_active_now,
+                COALESCE((SELECT ROUND(AVG(r.rating), 1) FROM user_reviews r WHERE r.seller_id = u.id), 0) AS avg_rating,
+                (SELECT COUNT(*) FROM user_reviews r WHERE r.seller_id = u.id) AS reviews_count,
+                (SELECT COUNT(*) FROM listings l WHERE l.user_id = u.id AND l.status = 'active') AS active_listings_count,
+                (SELECT COUNT(*) FROM listings l WHERE l.user_id = u.id AND l.status = 'sold') AS sold_listings_count,
+                EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id = ? AND b.blocked_id = u.id) AS is_blocked_by_me,
+                EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id = u.id AND b.blocked_id = ?) AS is_blocked_by_them
+             FROM users u
+             LEFT JOIN user_profiles up ON up.user_id = u.id
+             WHERE u.id = ?
+             LIMIT 1`,
+            [currentUserId, currentUserId, targetUserId]
+        );
+
+        if (!rows.length) {
+            throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+        }
+
+        const user = rows[0];
+        const isBlockedByMe = Boolean(user.is_blocked_by_me);
+        const isBlockedByThem = Boolean(user.is_blocked_by_them);
+
+        const [reviews] = await pool.query(
+            `SELECT
+                r.id,
+                r.rating,
+                r.review_text,
+                r.created_at,
+                r.listing_id,
+                l.title AS listing_title,
+                rv.name AS reviewer_name,
+                COALESCE(rp.avatar_url, rv.avatar_url) AS reviewer_avatar_url
+             FROM user_reviews r
+             LEFT JOIN listings l ON l.id = r.listing_id
+             INNER JOIN users rv ON rv.id = r.reviewer_id
+             LEFT JOIN user_profiles rp ON rp.user_id = r.reviewer_id
+             WHERE r.seller_id = ?
+             ORDER BY r.created_at DESC, r.id DESC
+             LIMIT 5`,
+            [targetUserId]
+        );
+
+        return {
+            id: Number(user.id),
+            name: user.name,
+            avatar_url: user.avatar_url || null,
+            emirate: user.emirate || null,
+            city: user.city || null,
+            area_name: user.area_name || null,
+            is_active_now: Boolean(user.is_active_now),
+            last_active_at: user.last_active_at,
+            member_since: user.member_since,
+            rating: {
+                average: Number(user.avg_rating || 0),
+                count: Number(user.reviews_count || 0),
+            },
+            stats: {
+                active_listings: Number(user.active_listings_count || 0),
+                sold_listings: Number(user.sold_listings_count || 0),
+            },
+            is_blocked_by_me: isBlockedByMe,
+            is_blocked_by_them: isBlockedByThem,
+            is_blocked: isBlockedByMe || isBlockedByThem,
+            reviews: reviews.map((review) => ({
+                id: Number(review.id),
+                rating: Number(review.rating),
+                comment: review.review_text,
+                created_at: review.created_at,
+                listing: review.listing_id
+                    ? { id: Number(review.listing_id), title: review.listing_title }
+                    : null,
+                reviewer: {
+                    name: review.reviewer_name,
+                    avatar_url: review.reviewer_avatar_url || null,
+                },
+            })),
+        };
+    }
 }
 
 export const profileService = new ProfileService();

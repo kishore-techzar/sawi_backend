@@ -104,6 +104,43 @@ export const uploadAvatar = (req, res, next) => {
 // ]);
 
 /**
+ * Chat image upload middleware (accepts field 'image' or 'file')
+ */
+export const uploadMessageImage = (req, res, next) => {
+    const upload = multer({
+        storage,
+        limits: { fileSize: 10 * 1024 * 1024 },
+        fileFilter: (req, file, cb) => {
+            const allowedTypes = /jpeg|jpg|png|webp|avif|heic|heif/;
+            const extname = allowedTypes.test(file.originalname.toLowerCase());
+            const mimetype = allowedTypes.test(file.mimetype) || file.mimetype.startsWith('image/');
+
+            if (extname && mimetype) {
+                return cb(null, true);
+            }
+            cb(
+                new AppError(
+                    400,
+                    'INVALID_FILE_TYPE',
+                    'Only image files (JPEG, JPG, PNG, WEBP, AVIF) are allowed for chat images!'
+                )
+            );
+        },
+    }).fields([
+        { name: 'image', maxCount: 1 },
+        { name: 'file', maxCount: 1 },
+    ]);
+
+    upload(req, res, (err) => {
+        if (err) return next(err);
+        if (req.files) {
+            req.file = req.files['image']?.[0] || req.files['file']?.[0] || null;
+        }
+        next();
+    });
+};
+
+/**
  * Listing media upload middleware (Accepts up to 15 images + 1 video with key 'images')
  */
 export const uploadListingImages = multer({

@@ -16,6 +16,10 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { AppError } from './utils/AppError.js';
 import profileRoutes from './routes/profile.route.js';
 import listingRoutes from './routes/listing.routes.js';
+import conversationRoutes from './routes/conversation.routes.js';
+import blockRoutes from './routes/block.routes.js';
+import reviewRoutes from './routes/review.routes.js';
+import publicUserRoutes from './routes/userPublic.routes.js';
 import { generalApiLimiter } from './middleware/rateLimiter.js';
 import { paginationMiddleware } from './middleware/pagination.middleware.js';
 
@@ -64,6 +68,12 @@ app.use('/api/v1/auth', userAuthRoutes({ pool, config }));
 app.use('/api/v1/me', profileRoutes({ pool, config }));
 
 app.use('/api/v1/listings', listingRoutes({ pool, config }));
+
+// Mobile messaging, deals, reviews, blocks & public profile
+app.use('/api/v1/conversations', conversationRoutes({ pool, config }));
+app.use('/api/v1/blocks', blockRoutes({ pool, config }));
+app.use('/api/v1/reviews', reviewRoutes({ pool, config }));
+app.use('/api/v1/users', publicUserRoutes({ pool, config }));
 
 app.use('/api/v1', v1Router);
 

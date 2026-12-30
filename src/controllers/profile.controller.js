@@ -55,5 +55,18 @@ export const createProfileController = () => {
                 next(err);
             }
         },
+
+        /**
+         * GET /api/v1/users/:id/profile
+         * Public profile for "View Profile" action in chat
+         */
+        getPublicProfile: async (req, res, next) => {
+            try {
+                const data = await profileService.getPublicProfile(req.user.id, req.params.id);
+                return sendSuccess(res, data, 'Public profile retrieved successfully', 200);
+            } catch (err) {
+                next(err);
+            }
+        },
     };
 };

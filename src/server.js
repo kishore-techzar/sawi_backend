@@ -1,9 +1,11 @@
+import http from 'http';
 import app from './app.js';
 import config from './config/environment.js';
 import pool from './config/database.js';
 import { runMigrations } from './db/migrations/migrate.js';
 import { seedAdminRBAC } from './db/seeds/adminSeeder.js';
 import { startLoginHistoryCleanupJob } from './services/loginHistoryCleanup.service.js';
+import { initSocketServer } from './realtime/socket.js';
 
 async function startServer() {
     try {
@@ -13,20 +15,25 @@ async function startServer() {
         await seedAdminRBAC();
         startLoginHistoryCleanupJob();
 
-        // Start Express HTTP Server
-        const server = app.listen(config.port, () => {
+        const server = http.createServer(app);
+        const io = initSocketServer(server, { pool, config });
+
+        // Start Express HTTP + WebSocket Server
+        server.listen(config.port, () => {
             console.log('===============================================');
             console.log(` SAWI UAE Marketplace - Backend API Service`);
             console.log(` Environment  : ${config.nodeEnv}`);
             console.log(` Server Port  : ${config.port}`);
             console.log(` Database     : Connected (${config.db.name})`);
             console.log(` Health Check : http://localhost:${config.port}/api/health`);
+            console.log(` WebSocket    : Enabled (Socket.IO)`);
             console.log('===============================================');
         });
 
         // Graceful Shutdown Handlers
         const shutdown = (signal) => {
             console.log(`\n${signal} signal received: closing server...`);
+            io.close();
             server.close(async () => {
                 try {
                     await pool.end();

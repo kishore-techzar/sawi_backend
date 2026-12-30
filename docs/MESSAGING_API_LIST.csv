@@ -1,0 +1,47 @@
+Section,Action,Method,Endpoint,Body Example,Purpose / Notes,Auth
+Auth,Login,POST,http://localhost:5000/api/v1/auth/login,"{""email"":""user@example.com"",""password"":""Passw0rd!123""}",Returns user + accessToken + refreshToken,No
+Auth,Refresh Token,POST,http://localhost:5000/api/v1/auth/refresh,"{""refreshToken"":""<refreshToken>""}",Get new accessToken before/after expiry,No
+Auth,Get Logged-in User,GET,http://localhost:5000/api/v1/auth/me,,"Profile of current token user",Bearer token
+Conversations,List Conversations,GET,http://localhost:5000/api/v1/conversations?tab=all&search=&page=1&limit=20,,"tab = all | buying | selling. Returns conversations + pagination + counts (all/buying/selling unread & total)",Bearer token
+Conversations,Unread Counts,GET,http://localhost:5000/api/v1/conversations/unread-count,,"Total + buying + selling unread counts for bottom tab badges",Bearer token
+Conversations,Quick Replies,GET,http://localhost:5000/api/v1/conversations/quick-replies,,Returns quick reply chips. Send header Accept-Language: ar for Arabic,Bearer token
+Conversations,Start Conversation (Buyer),POST,http://localhost:5000/api/v1/conversations,"{""listing_id"":3,""text"":""Is this still available?""}",Buyer starts/gets conversation for listing. text optional. 201 new / 200 existing,Bearer token
+Conversations,Start Conversation (Seller),POST,http://localhost:5000/api/v1/conversations,"{""listing_id"":3,""buyer_id"":14,""text"":""Hi, still interested?""}",Seller (listing owner) must pass buyer_id. text optional,Bearer token
+Conversations,Get Conversation Detail,GET,http://localhost:5000/api/v1/conversations/2,,"Conversation header, listing card, counterpart presence, deal, permissions",Bearer token
+Conversations,Delete Chat,DELETE,http://localhost:5000/api/v1/conversations/2,,"Soft delete chat for current user only. Restores on new message",Bearer token
+Messages,List Messages,GET,http://localhost:5000/api/v1/conversations/2/messages?limit=50&before_id=,,"Chronological messages + has_more + next_before_id. Also marks read. Use before_id for older pages",Bearer token
+Messages,Send Text Message,POST,http://localhost:5000/api/v1/conversations/2/messages,"{""text"":""Can we meet today?""}",Send text. Aliases: message / body. Blocked -> 403 USER_BLOCKED,Bearer token
+Messages,Send Image Message (URL),POST,http://localhost:5000/api/v1/conversations/2/messages,"{""type"":""image"",""image_url"":""/uploads/messages/xxx.webp""}",Send image by URL if already uploaded,Bearer token
+Messages,Upload + Send Image,POST,http://localhost:5000/api/v1/conversations/2/messages/image,"form-data: image = <file>",Multipart upload (field image or file). JPG/PNG/WEBP/AVIF/HEIC max 10MB. Returns message,Bearer token
+Messages,Mark Conversation Read,POST,http://localhost:5000/api/v1/conversations/2/read,,"Marks all messages read for current user. Returns last_read_message_id",Bearer token
+Blocks,Block User (from chat),POST,http://localhost:5000/api/v1/conversations/2/block,,"Blocks other user in conversation. Disables sending both ways",Bearer token
+Blocks,Unblock User (from chat),DELETE,http://localhost:5000/api/v1/conversations/2/block,,"Unblocks other user in conversation",Bearer token
+Blocks,List Blocked Users,GET,http://localhost:5000/api/v1/blocks,,"List users blocked by me",Bearer token
+Blocks,Block User (by id),POST,http://localhost:5000/api/v1/blocks,"{""user_id"":14}",Block a user by user id,Bearer token
+Blocks,Unblock User (by id),DELETE,http://localhost:5000/api/v1/blocks/14,,"Unblock a user by user id",Bearer token
+Profile,View Public Profile,GET,http://localhost:5000/api/v1/users/14/profile,,"Chat menu View Profile: name/avatar/location, active now, rating avg + count, listings stats, latest 5 reviews, block flags. No email/phone",Bearer token
+Deal,Get Deal,GET,http://localhost:5000/api/v1/conversations/2/deal,,"Current deal for conversation or null. Includes can_mark_sold/can_review/can_decline/can_dismiss_review",Bearer token
+Deal,Mark as Sold (Seller),POST,http://localhost:5000/api/v1/conversations/2/deal/mark-sold,"{""final_price"":44000}","Seller only. body optional. Sets listing sold, creates marked_sold deal, adds system message. 409 LISTING_ALREADY_SOLD if sold to another buyer",Bearer token
+Deal,Decline Deal (Buyer - I didn't buy),POST,http://localhost:5000/api/v1/conversations/2/deal/decline,"{""reason"":""Changed my mind""}","Buyer only. body optional. Sets deal declined, reverts listing to active if no other deal, adds system message",Bearer token
+Deal,Submit Review (Buyer - Rate now),POST,http://localhost:5000/api/v1/conversations/2/deal/review,"{""rating"":5,""comment"":""Smooth deal, item as described.""}","Buyer only. rating 1-5 (0.5 steps allowed), comment optional max 500. Completes deal + saves verified review. 409 if duplicate or declined",Bearer token
+Deal,Dismiss Review Prompt (Not now),POST,http://localhost:5000/api/v1/conversations/2/deal/dismiss-review,,"Buyer only. Saves review_dismissed_at so prompt is hidden and excluded from pending list",Bearer token
+Reviews,Pending Reviews,GET,http://localhost:5000/api/v1/reviews/pending?page=1&limit=20&include_dismissed=false,,"Buyer pending review cards (deal marked_sold, no review, not dismissed). Use include_dismissed=true to include Not now items",Bearer token
+Socket,Connect Socket,WS,ws://localhost:5000?token=<accessToken>,,"Socket.IO connection. Also supports auth: { token } or Authorization Bearer header. Default path /socket.io",Token
+Socket,Join Conversation Room (client emit),EMIT,conversation:join,"{""conversation_id"":2}","Optional. Events already delivered to user room on all devices",Socket
+Socket,Leave Conversation Room (client emit),EMIT,conversation:leave,"{""conversation_id"":2}","Leave room",Socket
+Socket,Send Message via Socket (client emit),EMIT,message:send,"{""conversation_id"":2,""text"":""Hello"",""temp_id"":""tmp-1""}","Real-time send. Ack returns {success,data:message,temp_id} or {success:false,error}",Socket
+Socket,Mark Read via Socket (client emit),EMIT,message:read,"{""conversation_id"":2}","Real-time read receipt",Socket
+Socket,Typing Start (client emit),EMIT,typing:start,"{""conversation_id"":2}","Forwarded to other participant only",Socket
+Socket,Typing Stop (client emit),EMIT,typing:stop,"{""conversation_id"":2}","Forwarded to other participant only",Socket
+Socket,Presence Ping (client emit),EMIT,presence:ping,,"Optional keep-alive; updates last_active_at",Socket
+Socket,Session Ready (server emits),LISTEN,session:ready,"{""user_id"":3,""connected_at"":""...""}","Socket authenticated",Socket
+Socket,New Message (server emits),LISTEN,message:new,"{""conversation_id"":2,""message"":{...}}","New text/image/system message for both participants",Socket
+Socket,Conversation Updated (server emits),LISTEN,conversation:updated,"{""conversation_id"":2,""last_message"":{...},""last_message_at"":""..."",""is_blocked"":false}","Update list row / block state",Socket
+Socket,New Conversation (server emits),LISTEN,conversation:new,"{""conversation_id"":2,""created_by"":3}","Chat created without initial message",Socket
+Socket,Conversation Deleted (server emits),LISTEN,conversation:deleted,"{""conversation_id"":2}","Chat deleted on another device",Socket
+Socket,Message Read (server emits),LISTEN,message:read,"{""conversation_id"":2,""user_id"":14,""last_read_message_id"":30,""read_at"":""...""}","Read receipt / ticks",Socket
+Socket,Deal Updated (server emits),LISTEN,deal:updated,"{""conversation_id"":2,""event"":""marked_sold|declined|reviewed|review_dismissed"",""deal"":{...},""listing"":{...},""review"":{...}}","Show Deal closed, review prompt, review done, declined states live",Socket
+Socket,Presence Update (server emits),LISTEN,presence:update,"{""user_id"":14,""is_active_now"":true,""last_active_at"":""...""}","Active now / last seen for conversation partner",Socket
+Socket,Typing (server emits),LISTEN,typing:start / typing:stop,"{""conversation_id"":2,""user_id"":14}","Show/hide typing indicator",Socket
+Socket,User Blocked (server emits),LISTEN,user:blocked,"{""user_id"":14,""blocker_id"":3,""is_blocked"":true}","Block/unblock state changed",Socket
+Socket,Socket Error (server emits),LISTEN,socket:error,"{""success"":false,""error"":{""code"":""..."",""message"":""...""}}","Error when client emit fails/no ack",Socket
