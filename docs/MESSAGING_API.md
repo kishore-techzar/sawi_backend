@@ -42,7 +42,7 @@ Error:
 ```
 
 ### Common error codes
-`VALIDATION_ERROR` (400), `UNAUTHORIZED` / `TOKEN_EXPIRED` / `INVALID_TOKEN` / `TOKEN_REVOKED` (401), `ACCOUNT_UNAVAILABLE` (403), `FORBIDDEN` (403), `USER_BLOCKED` (403), `CONVERSATION_NOT_FOUND` (404), `LISTING_NOT_FOUND` (404), `USER_NOT_FOUND` (404), `DEAL_NOT_FOUND` (404), `CONFLICT` errors (409).
+`VALIDATION_ERROR` (400), `UNAUTHORIZED` / `TOKEN_EXPIRED` / `INVALID_TOKEN` / `TOKEN_REVOKED` (401), `ACCOUNT_UNAVAILABLE` / `ACCOUNT_SUSPENDED` / `FORBIDDEN` / `USER_BLOCKED` / `SELLER_UNAVAILABLE` / `BUYER_NOT_CONTACTED` (403), `CONVERSATION_NOT_FOUND` / `LISTING_NOT_FOUND` / `USER_NOT_FOUND` / `DEAL_NOT_FOUND` (404), `LISTING_SOLD` / `LISTING_UNAVAILABLE` / `LISTING_ALREADY_SOLD` / `DEAL_ALREADY_COMPLETED` / `REVIEW_ALREADY_SUBMITTED` / `DEAL_DECLINED` (409), `RATE_LIMITED` (429).
 
 ---
 
@@ -202,7 +202,7 @@ Full deal (`GET /conversations/:id/deal`) additionally includes:
 | GET | `/conversations/quick-replies` | Quick reply chips (EN/AR via `Accept-Language: ar`) |
 | POST | `/conversations` | Start or get an existing conversation for a listing |
 | GET | `/conversations/:id` | Conversation detail + permissions |
-| DELETE | `/conversations/:id` | Delete/hide chat for current user (soft delete) |
+| DELETE | `/conversations/:id` | Delete chat for current user (hides row + clears their history) |
 
 **GET `/conversations`**
 Response `data`:
@@ -221,6 +221,8 @@ Response `data`:
 - `selling` = conversations where current user is seller.
 - `search` matches other user's name, listing title, last message text.
 - Sorted by most recent activity.
+- **Empty chats are hidden** from the list and counts. A conversation appears only once it has at least one message visible to the current user (messages after that user's own clear time).
+- Tab counts (`counts` / `unread-count`) follow the same visible-message rule.
 
 **GET `/conversations/unread-count`**
 ```json
@@ -237,26 +239,34 @@ Response `data`:
 ```json
 { "listing_id": 3, "text": "Is this still available?" }
 ```
-- As **seller** (listing owner starting a chat with a previous buyer):
+- As **seller** (only for a buyer who already contacted you about this listing):
 ```json
 { "listing_id": 3, "buyer_id": 14, "text": "Hi, still interested?" }
 ```
-`text` is optional.
-Status: `201` when newly created, `200` when existing conversation is returned/restored.
-Response `data`: Conversation detail (includes `permissions`).
+`text` is optional. Status: `201` when newly created, `200` when existing conversation is returned/restored. Response `data`: Conversation detail (includes `permissions`).
+
+Rules / errors:
+- Listing must exist (**404 `LISTING_NOT_FOUND`**) and be **active**:
+  - sold listing → **409 `LISTING_SOLD`** ("This item is already sold") — buyer never starts a chat on a sold item. Existing chats on a sold listing stay readable and show a "This item is sold." banner (`listing.status === 'sold'`).
+  - any other non-active status → **409 `LISTING_UNAVAILABLE`**.
+- Suspended seller → **403 `SELLER_UNAVAILABLE`**; suspended actor → **403 `ACCOUNT_SUSPENDED`** (REST auth middleware also rejects); blocked either way → **403 `USER_BLOCKED`**.
+- Seller cannot cold-message strangers: seller `POST /conversations` with `buyer_id` only works when that buyer already has a conversation/enquiry on the listing, otherwise **403 `BUYER_NOT_CONTACTED`**. Only buyers can start brand-new chats.
 
 **DELETE `/conversations/:id`**
 ```json
 { "id": 2, "deleted": true }
 ```
-Only hides for current user. It reappears automatically when a new message arrives or when `POST /conversations` is called again for the same listing/buyer/seller.
+- Per-user delete (WhatsApp-style): hides the chat from the current user's list **and clears their visible history** via `buyer_cleared_at` / `seller_cleared_at`. The other participant's copy is untouched.
+- `GET /conversations/:id/messages` only returns messages created **after** the user's clear time.
+- If someone sends a new message later, the chat is restored to the list (`buyer_deleted_at` / `seller_deleted_at` cleared) but only the new message(s) after the clear time are shown — old messages do not come back.
+- Delete also marks the existing history read, so cleared messages never show as unread.
 
 ### 3.2 Messages
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/conversations/:id/messages?limit=50&before_id=` | Load chat history (chronological) |
-| POST | `/conversations/:id/messages` | Send text or image URL |
+| POST | `/conversations/:id/messages` | Send **text only** (image URLs are ignored/rejected) |
 | POST | `/conversations/:id/messages/image` | Upload & send image (multipart) |
 | POST | `/conversations/:id/read` | Mark conversation read |
 
@@ -278,14 +288,13 @@ Response `data`:
 ```json
 { "text": "Can we meet today?" }
 ```
-Aliases accepted: `message`, `body`. For image URL:
-```json
-{ "type": "image", "image_url": "/uploads/messages/xxx.webp" }
-```
-Response `201`: Message object.
+- Aliases accepted: `message`, `body` (max 2000 chars). Text only — `type` and `image_url` are **not accepted**; images must go through `POST /conversations/:id/messages/image` so clients cannot inject external or other-user file URLs. Sending `type: "image"` / `image_url` without text fails validation (`400`).
+- **Suspended account** → `403 ACCOUNT_SUSPENDED` (checked on every send, including socket sends; admin suspension also disconnects all live sockets for that user).
+- **Rate limit:** max **30 messages per minute per user** (REST and socket share the same bucket) → `429 RATE_LIMITED` with retry hint in message. Image uploads count towards the same limit.
+- Response `201`: Message object.
 
 **POST `/conversations/:id/messages/image`**
-`multipart/form-data`, file field `image` (or `file`). JPEG/PNG/WEBP/AVIF/HEIC, max 10 MB. Returns `201` Message.
+`multipart/form-data`, file field `image` (or `file`). JPEG/PNG/WEBP/AVIF/HEIC, max 10 MB. Server converts to `.webp` under `/uploads/messages/` and returns `201` Message with `image_url`. This is the **only** way to create an image message. Also subject to account-status + rate-limit checks.
 
 **POST `/conversations/:id/read`**
 ```json
@@ -325,10 +334,12 @@ Rules:
 | POST | `/conversations/:id/deal/dismiss-review` | buyer | "Not now" |
 | GET | `/reviews/pending?page=1&limit=20&include_dismissed=false` | buyer | Pending review prompt cards |
 
-**POST `/conversations/:id/deal/mark-sold`** (body optional)
+**POST `/conversations/:id/deal/mark-sold`** (body optional — mobile UI sends no body / `{}`)
 ```json
-{ "final_price": 44000 }
+{}
 ```
+- No final-price prompt in the UI (matches Figma / OLX-style "mark as sold"). Backend defaults `final_price` to the listing price.
+- `final_price` (optional number) is still accepted by the API for future use, e.g. `{ "final_price": 44000 }`.
 Response:
 ```json
 {
@@ -460,7 +471,7 @@ Blocked UI state:
 ```
 Seller opens chat → permissions.can_mark_sold === true (no deal or deal declined)
   → confirm "Mark as sold to <buyer>?"
-  → POST /conversations/:id/deal/mark-sold  { final_price? }   // optional
+  → POST /conversations/:id/deal/mark-sold  { }   // no final-price prompt in UI; body optional
 Response:
   deal.status = "marked_sold", listing.status = "sold"
   system message appended ("The listing has been marked as sold.")
@@ -546,7 +557,7 @@ or
 |---|---|---|---|
 | `conversation:join` | `{ conversation_id }` | `{ conversation_id }` | Optional; events are already delivered to the user's personal room |
 | `conversation:leave` | `{ conversation_id }` | `{ conversation_id }` | |
-| `message:send` | `{ conversation_id, text \| type:"image", image_url?, temp_id? }` | Message object (+ `temp_id`) | Same rules as REST send (blocked → `USER_BLOCKED`) |
+| `message:send` | `{ conversation_id, text, temp_id? }` (text only — `type`/`image_url` ignored) | Message object (+ `temp_id`) | Same rules as REST send (`USER_BLOCKED`, `ACCOUNT_SUSPENDED`, `RATE_LIMITED`). Images must use the REST upload endpoint |
 | `message:read` | `{ conversation_id }` | `{ conversation_id, last_read_message_id, unread_count: 0 }` | |
 | `typing:start` | `{ conversation_id }` | `{ conversation_id }` | Forwarded only to other participant |
 | `typing:stop` | `{ conversation_id }` | `{ conversation_id }` | |
@@ -617,7 +628,11 @@ sequenceDiagram
 - [ ] Connect socket after login; disconnect on logout; reconnect with fresh token.
 - [ ] Conversation list: use `GET /conversations` (`last_message`, `unread_count`, `counts`); update from `message:new`, `conversation:updated`, `conversation:new`, `message:read`.
 - [ ] Chat: load `GET /conversations/:id` + `GET /conversations/:id/messages`; paginate older with `before_id`.
-- [ ] Send via `message:send` (with Ack + `temp_id`) or REST; image via REST multipart upload.
+- [ ] Load `GET /conversations/:id/messages` (only messages after your own delete/clear time are returned; empty chats never appear in list).
+- [ ] Send via `message:send` (with Ack + `temp_id`) or REST — text only. Images only via REST multipart upload.
+- [ ] Handle `429 RATE_LIMITED` (30 msgs/min), `403 ACCOUNT_SUSPENDED` (suspended mid-session; admin also force-disconnects sockets), `409 LISTING_SOLD` / `LISTING_UNAVAILABLE`, `403 SELLER_UNAVAILABLE` / `BUYER_NOT_CONTACTED`.
+- [ ] If conversation detail has `listing.status === 'sold'` (and no active deal banner), show "This item is sold." banner.
+- [ ] Delete chat → clears only my copy/history (per-user `cleared_at`); chat reappears only if a new message arrives, showing only new messages.
 - [ ] Respect `permissions.can_send_message`, `is_blocked` before allowing input.
 - [ ] Typing events throttled (start once, stop on send/blur/timeout).
 - [ ] Presence: `counterpart.is_active_now` + `presence:update`; treat active within 5 minutes as "Active now".
@@ -642,5 +657,5 @@ sequenceDiagram
 8. Repeat another deal: buyer declines (`POST .../deal/decline`) → listing returns `active`.
 9. Repeat another deal: buyer dismisses (`POST .../deal/dismiss-review`).
 10. Block → send returns 403 → unblock.
-11. Delete chat → new message restores chat in list.
+11. Delete chat → chat disappears from my list and my history is cleared; when the other user sends a new message, the chat reappears showing only the new message (old messages stay hidden for me).
 12. Check `GET /users/:id/profile`.

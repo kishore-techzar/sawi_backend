@@ -40,9 +40,12 @@ Row data mapping:
 - red unread bubble → `unread_count`
 - tab counts → `counts.all / counts.buying / counts.selling` `{ total, unread }`
 - empty state → when `conversations.length === 0`: "No Messages Yet — When you message a seller or a buyer contacts you, chats will show up here."
+- only conversations with at least one visible message are returned (empty chats are hidden; after delete/clear only messages newer than your clear time count).
 
 Live updates: listen `message:new` (update preview, unread, reorder to top), `conversation:new` (refetch list), `conversation:updated` (block state / last_message), `conversation:deleted` (remove row), `message:read` (unread state), `user:blocked` (refresh rows).
-Delete chat (swipe/menu): `DELETE /conversations/:id` → remove row locally (hidden for this user only; restores on new message).
+Delete chat (swipe/menu): `DELETE /conversations/:id` → remove row locally + **clears your history** (per-user `buyer_cleared_at` / `seller_cleared_at`). The other user keeps their copy. If they message again the chat comes back showing only new messages.
+
+Start chat: `POST /conversations { listing_id, text? }` — buyers only can start new chats. Seller `{ listing_id, buyer_id }` works only if the buyer already contacted them about that listing (`403 BUYER_NOT_CONTACTED` otherwise). Listing must be active: sold → `409 LISTING_SOLD`, other → `409 LISTING_UNAVAILABLE`; suspended seller → `403 SELLER_UNAVAILABLE`; suspended actor → `403 ACCOUNT_SUSPENDED`.
 
 ### Screen 2 — Empty "No Messages Yet"
 No extra API. Render when list is empty and not loading.
@@ -90,6 +93,12 @@ The server broadcasts `message:new` to **both** participants (and sender's other
 **B. REST fallback (socket disconnected)**
 `POST /conversations/:id/messages` `{ text }` → returns `Message` (201); server still broadcasts `message:new`.
 
+**Text only on both paths:** `POST /messages` and socket `message:send` accept **text only** — `type` / `image_url` are ignored/rejected, so never send images this way. Image messages only come from the upload endpoint below.
+
+**Limits / security rules:**
+- Suspended account (even if suspended while socket is open) → send fails `403 ACCOUNT_SUSPENDED`; admin also force-disconnects all sockets of the suspended user.
+- Rate limit: **30 messages per minute per user** across REST + socket (image uploads included) → `429 RATE_LIMITED` with retry time in message.
+
 Image: `POST /conversations/:id/messages/image` multipart field `image` (or `file`), max 10 MB, JPEG/PNG/WEBP/AVIF/HEIC. Server converts to `.webp`, returns `Message` with `image_url`; `message:new` is broadcast automatically.
 
 Typing indicator:
@@ -107,7 +116,7 @@ Blocked state (`is_blocked`, `can_send_message === false`): disable composer. If
 | View Profile | `GET /users/:counterpartId/profile` (no email/phone exposed) |
 | Block | `POST /conversations/:id/block` → refresh conversation; `permissions.can_block=false`, `can_unblock=true` |
 | Unblock | `DELETE /conversations/:id/block` |
-| Delete Chat | `DELETE /conversations/:id` → pop to list, remove row |
+| Delete Chat | `DELETE /conversations/:id` → pop to list, remove row, clear my history; other user's copy stays intact |
 | My blocked list | `GET /blocks` · `POST /blocks { user_id }` · `DELETE /blocks/:userId` |
 
 Events: `user:blocked { user_id, blocker_id, is_blocked }` to both users; `conversation:updated { conversation_id, is_blocked }`.
@@ -115,7 +124,8 @@ Events: `user:blocked { user_id, blocker_id, is_blocked }` to both users; `conve
 ### Screen 7 — Seller marks item as sold
 Show "Mark as sold" only when `permissions.can_mark_sold === true` (seller + no deal yet or previous deal `declined`).
 ```
-POST /conversations/:id/deal/mark-sold   { final_price? }   // optional; defaults to listing price
+POST /conversations/:id/deal/mark-sold   { }   // no body needed; backend defaults final_price to the listing price
+// Mobile UI is a simple confirm ("Mark as sold to <buyer>?") — no final-price prompt. `final_price` stays optional in the API only for future use.
 ```
 Response: `{ deal, listing: { id, status: 'sold' }, message: <system message>, already_marked }`.
 Both users receive via socket: `message:new` (system bubble "The listing has been marked as sold.") + `deal:updated { event: 'marked_sold', deal, listing }`.
@@ -145,7 +155,7 @@ Client → Server (all support optional ack `{ success, data }` / `{ success:fal
 | Event | Payload | Purpose |
 |---|---|---|
 | `conversation:join` / `conversation:leave` | `{ conversation_id }` | optional room join |
-| `message:send` | `{ conversation_id, text \| type:'image', image_url?, temp_id? }` | send message in realtime |
+| `message:send` | `{ conversation_id, text, temp_id? }` (text only) | send message in realtime; `type`/`image_url` ignored |
 | `message:read` | `{ conversation_id }` | mark read + broadcast receipt |
 | `typing:start` / `typing:stop` | `{ conversation_id }` | forwarded to other participant only |
 | `presence:ping` | — | optional keep-alive |
@@ -196,7 +206,9 @@ On reconnect: reconnect with fresh token, refetch `GET /conversations` and the o
 7. **Block**: after block/unblock call or `user:blocked`/`conversation:updated`, refetch conversation detail for fresh `is_blocked*` flags and permissions.
 8. **Images**: always prepend server origin to `/uploads/...` paths.
 9. **Video listing images**: some `primary_image` values are `.mp4`; render a video/thumbnail placeholder instead of `<Image>` when the extension is mp4/webm/mov.
-10. **Errors**: show `error.message`; `403 USER_BLOCKED`, `409 LISTING_ALREADY_SOLD`, `409 REVIEW_ALREADY_SUBMITTED`, `409 DEAL_DECLINED`, `401` → refresh token.
+10. **Errors**: show `error.message`; `403 USER_BLOCKED`, `403 ACCOUNT_SUSPENDED`, `403 SELLER_UNAVAILABLE`, `403 BUYER_NOT_CONTACTED`, `409 LISTING_SOLD`, `409 LISTING_UNAVAILABLE`, `409 LISTING_ALREADY_SOLD`, `409 REVIEW_ALREADY_SUBMITTED`, `409 DEAL_DECLINED`, `429 RATE_LIMITED`, `401` → refresh token.
+11. **Sold listing banner**: if detail has `listing.status === 'sold'` (and deal isn't `marked_sold`), show "This item is sold." in chat.
+12. **Delete/clear**: after `DELETE /conversations/:id`, clear local messages; reopened chat only loads messages after your clear time. New message from the other side restores the chat with only new messages.
 
 ---
 
@@ -208,7 +220,7 @@ On reconnect: reconnect with fresh token, refetch `GET /conversations` and the o
 4. Typing indicator both directions; image upload; quick reply chips.
 5. Seller marks sold → both see system message + `deal:updated`; buyer sees review prompt.
 6. Buyer: Rate now (submits review), or Not now (dismiss), or I didn't buy (decline → listing active again, seller can mark sold again).
-7. View Profile modal; Block (composer replaced with Unblock); Unblock; Delete chat (reappears on new message).
+7. View Profile modal; Block (composer replaced with Unblock); Unblock; Delete chat (row removed + history cleared for me; reappears on new message with only the new message).
 8. `GET /reviews/pending` (buyer token) after mark-sold before review.
 9. Check token expiry flow: wait 15 min / refresh token → socket reconnects, lists still load.
 

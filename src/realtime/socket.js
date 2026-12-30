@@ -201,14 +201,14 @@ export const initSocketServer = (httpServer, { pool, config }) => {
             }
         });
 
-        // Send a message in real time
+        // Send a text message in real time.
+        // Image URLs are NOT accepted here; images must go through the upload API
+        // (POST /conversations/:id/messages/image) so they cannot be spoofed.
         socket.on('message:send', async (payload = {}, ack) => {
             try {
                 const conversationId = parseConversationId(payload);
                 const message = await messageService.sendMessage(userId, conversationId, {
-                    type: payload.type,
                     text: payload.text ?? payload.message ?? payload.body,
-                    image_url: payload.image_url,
                 });
                 reply(ack, {
                     success: true,

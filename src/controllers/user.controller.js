@@ -10,6 +10,7 @@ import {
     reviewReinstateRequestModel
 } from '../models/user.model.js';
 import { sendAccountSuspendedEmail } from '../services/email.service.js';
+import { disconnectUser } from '../realtime/emitter.js';
 
 /**
  * GET /api/v1/admin/users
@@ -144,6 +145,10 @@ export const suspendUser = async (req, res, next) => {
 
         await suspendUserModel(id, req.admin.id, finalReason);
 
+        // Kick any live socket connections immediately (token_version is already bumped,
+        // so reconnects with the old token will also be rejected).
+        const disconnectedSockets = disconnectUser(id);
+
         const email = user.email;
         if (email) {
             try {
@@ -159,7 +164,12 @@ export const suspendUser = async (req, res, next) => {
 
         return sendSuccess(
             res,
-            { userId: Number(id), status: 'suspended', reason: finalReason },
+            {
+                userId: Number(id),
+                status: 'suspended',
+                reason: finalReason,
+                disconnected_sockets: disconnectedSockets,
+            },
             'User suspended successfully and all active sessions invalidated',
             200
         );

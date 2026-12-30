@@ -43,6 +43,48 @@ const parseMetadata = (value) => {
     }
 };
 
+/* ------------------------------ Message rate limit ---------------------------- */
+// Applied inside sendMessage / sendImageMessage so it covers BOTH REST and Socket.IO.
+const MESSAGE_RATE_LIMIT_MAX = 30; // messages
+const MESSAGE_RATE_WINDOW_MS = 60 * 1000; // per 60 seconds, per user
+const MESSAGE_MAX_LENGTH = 2000;
+const messageRateBuckets = new Map();
+
+const assertMessageRateLimit = (userId) => {
+    const now = Date.now();
+    const key = Number(userId);
+    const stamps = (messageRateBuckets.get(key) || []).filter(
+        (t) => now - t < MESSAGE_RATE_WINDOW_MS
+    );
+
+    if (stamps.length >= MESSAGE_RATE_LIMIT_MAX) {
+        const retryAfterSeconds = Math.max(
+            1,
+            Math.ceil((MESSAGE_RATE_WINDOW_MS - (now - stamps[0])) / 1000)
+        );
+        messageRateBuckets.set(key, stamps);
+        const err = new AppError(
+            429,
+            'RATE_LIMITED',
+            `You are sending messages too quickly. Please try again in ${retryAfterSeconds}s.`
+        );
+        err.retryAfter = retryAfterSeconds;
+        throw err;
+    }
+
+    stamps.push(now);
+    messageRateBuckets.set(key, stamps);
+
+    // Opportunistic cleanup so the map cannot grow forever
+    if (messageRateBuckets.size > 5000) {
+        for (const [k, v] of messageRateBuckets) {
+            if (!v.length || now - v[v.length - 1] >= MESSAGE_RATE_WINDOW_MS) {
+                messageRateBuckets.delete(k);
+            }
+        }
+    }
+};
+
 const formatMessage = (row, currentUserId) => {
     if (!row) return null;
     return {
@@ -112,7 +154,15 @@ const formatConversationRow = (
               last_active_at: row.buyer_last_active_at,
           };
 
-    const lastMessage = row.last_message_id
+    // Hide a stale last_message preview for a user who cleared/deleted the chat
+    // and hasn't received a newer message yet.
+    const clearedMessageId = Number(
+        isBuyer ? row.buyer_cleared_message_id : row.seller_cleared_message_id
+    );
+    const showLastMessage =
+        row.last_message_id && Number(row.last_message_id) > (clearedMessageId || 0);
+
+    const lastMessage = showLastMessage
         ? {
               id: Number(row.last_message_id),
               sender_id:
@@ -162,6 +212,18 @@ const formatConversationRow = (
 class MessageService {
     async touchActivity(userId) {
         await touchUserActivityModel(userId);
+    }
+
+    /**
+     * Re-check account status at action time (sockets stay connected across admin
+     * changes, so we cannot rely only on handshake / REST middleware checks).
+     */
+    async assertActiveUser(userId) {
+        const user = await findUserBasicModel(userId);
+        if (!user || user.status !== 'active') {
+            throw new AppError(403, 'ACCOUNT_SUSPENDED', 'Your account is suspended or inactive');
+        }
+        return user;
     }
 
     _participantIds(conversation) {
@@ -332,7 +394,21 @@ class MessageService {
             throw new AppError(404, 'LISTING_NOT_FOUND', 'Listing does not exist');
         }
 
+        // Only active listings can start/restore a conversation
+        if (listing.status !== 'active') {
+            if (listing.status === 'sold') {
+                throw new AppError(409, 'LISTING_SOLD', 'This item is already sold');
+            }
+            throw new AppError(409, 'LISTING_UNAVAILABLE', 'This listing is no longer available');
+        }
+
         const sellerId = Number(listing.user_id);
+        const seller = await findUserBasicModel(sellerId);
+        if (!seller || seller.status !== 'active') {
+            throw new AppError(403, 'SELLER_UNAVAILABLE', 'This seller is currently unavailable');
+        }
+        await this.assertActiveUser(userId);
+
         let buyerId;
 
         if (Number(userId) === sellerId) {
@@ -350,7 +426,26 @@ class MessageService {
             if (!buyer) {
                 throw new AppError(404, 'USER_NOT_FOUND', 'Buyer does not exist');
             }
+            if (buyer.status !== 'active') {
+                throw new AppError(403, 'BUYER_UNAVAILABLE', 'This buyer is currently unavailable');
+            }
             buyerId = Number(payload.buyer_id);
+
+            // Sellers cannot cold-message strangers. They can only open/restore a chat
+            // for a buyer who already contacted them about this listing (i.e. an existing
+            // conversation/enquiry exists). Buyers are the only side that can start new chats.
+            const existingEnquiry = await findConversationBetweenModel(
+                payload.listing_id,
+                buyerId,
+                sellerId
+            );
+            if (!existingEnquiry) {
+                throw new AppError(
+                    403,
+                    'BUYER_NOT_CONTACTED',
+                    'You can only start a conversation with a buyer who has already contacted you about this listing'
+                );
+            }
         } else {
             buyerId = Number(userId);
         }
@@ -400,9 +495,7 @@ class MessageService {
 
         if (payload.text && conversation) {
             await this.sendMessage(userId, conversation.id, {
-                type: 'text',
                 text: payload.text,
-                image_url: null,
             });
         } else if (conversation) {
             // Notify the other participant so the new chat appears in their list instantly
@@ -418,11 +511,20 @@ class MessageService {
 
     async listMessages(userId, conversationId, query = {}) {
         await this.touchActivity(userId);
-        await this.assertConversationAccess(conversationId, userId);
+        const access = await this.assertConversationAccess(conversationId, userId);
+
+        // For a user who deleted/cleared the chat, only show messages newer than
+        // the last message id that was visible when they cleared it.
+        const clearedAfterId = Number(
+            access.isBuyer
+                ? access.conversation.buyer_cleared_message_id
+                : access.conversation.seller_cleared_message_id
+        );
 
         const { rows, hasMore } = await listMessagesModel(conversationId, {
             limit: query.limit || 50,
             beforeId: query.before_id || null,
+            clearedAfterId,
         });
 
         // Model returns newest-first for cursor pagination; clients get chronological order.
@@ -432,7 +534,6 @@ class MessageService {
             .map((row) => formatMessage(row, userId));
 
         const lastReadMessageId = await markConversationReadModel(conversationId, userId);
-        const access = await this.assertConversationAccess(conversationId, userId);
         this._emitReadReceipt(access.conversation, userId, lastReadMessageId);
 
         return {
@@ -459,21 +560,33 @@ class MessageService {
     }
 
     async sendMessage(userId, conversationId, payload = {}) {
+        await this.assertActiveUser(userId);
         await this.touchActivity(userId);
 
         const access = await this.assertConversationAccess(conversationId, userId);
         await this.assertNotBlocked(userId, access.otherUserId);
 
-        const type = payload.type === 'image' ? 'image' : 'text';
+        // Text-only endpoint. `type` / `image_url` from the client are ignored on purpose:
+        // images must be uploaded through sendImageMessage (POST /messages/image) so users
+        // cannot inject arbitrary external URLs or reference other people's files.
         const text = typeof payload.text === 'string' ? payload.text.trim() : null;
-        const imageUrl = payload.image_url || null;
 
-        if (type === 'image' && !imageUrl) {
-            throw new AppError(400, 'IMAGE_REQUIRED', 'image_url is required for image messages');
+        if (!text) {
+            throw new AppError(
+                400,
+                'MESSAGE_REQUIRED',
+                'Message text is required (send images via POST /conversations/:id/messages/image)'
+            );
         }
-        if (type === 'text' && !text) {
-            throw new AppError(400, 'MESSAGE_REQUIRED', 'Message text is required');
+        if (text.length > MESSAGE_MAX_LENGTH) {
+            throw new AppError(
+                400,
+                'VALIDATION_ERROR',
+                `Message must not exceed ${MESSAGE_MAX_LENGTH} characters`
+            );
         }
+
+        assertMessageRateLimit(userId);
 
         const connection = await pool.getConnection();
         try {
@@ -481,9 +594,9 @@ class MessageService {
             const row = await insertMessageModel(connection, {
                 conversationId: Number(conversationId),
                 senderId: Number(userId),
-                type,
-                body: type === 'text' ? text : null,
-                imageUrl: type === 'image' ? imageUrl : null,
+                type: 'text',
+                body: text,
+                imageUrl: null,
                 metadata: null,
                 actorId: Number(userId),
             });
@@ -500,6 +613,7 @@ class MessageService {
     }
 
     async sendImageMessage(userId, conversationId, file) {
+        await this.assertActiveUser(userId);
         await this.touchActivity(userId);
 
         const access = await this.assertConversationAccess(conversationId, userId);
@@ -508,6 +622,8 @@ class MessageService {
         if (!file?.buffer) {
             throw new AppError(400, 'FILE_REQUIRED', 'Image file is required');
         }
+
+        assertMessageRateLimit(userId);
 
         const uploadDir = path.join(process.cwd(), 'uploads', 'messages');
         if (!fs.existsSync(uploadDir)) {

@@ -139,12 +139,48 @@ export const restoreConversationForUserModel = async (conversationId, userId) =>
 };
 
 export const deleteConversationForUserModel = async (conversationId, userId) => {
+    // Per-user delete = hide chat from that user's list + clear their visible history.
+    // `buyer_cleared_at` / `seller_cleared_at` is the history cutoff; when a new message
+    // arrives the chat is restored (deleted_at = NULL) but old messages stay hidden.
+    // Also mark everything read so the cleared history never shows as unread.
     const [result] = await pool.execute(
         `UPDATE conversations
-         SET buyer_deleted_at = CASE WHEN buyer_id = ? THEN NOW() ELSE buyer_deleted_at END,
-             seller_deleted_at = CASE WHEN seller_id = ? THEN NOW() ELSE seller_deleted_at END
+         SET buyer_deleted_at = CASE WHEN buyer_id = ? THEN NOW(3) ELSE buyer_deleted_at END,
+             buyer_cleared_at = CASE WHEN buyer_id = ? THEN NOW(3) ELSE buyer_cleared_at END,
+             buyer_cleared_message_id = CASE
+                 WHEN buyer_id = ? THEN GREATEST(COALESCE(buyer_cleared_message_id, 0), COALESCE(last_message_id, 0))
+                 ELSE buyer_cleared_message_id
+             END,
+             buyer_last_read_message_id = CASE
+                 WHEN buyer_id = ? THEN GREATEST(COALESCE(buyer_last_read_message_id, 0), COALESCE(last_message_id, 0))
+                 ELSE buyer_last_read_message_id
+             END,
+             buyer_last_read_at = CASE WHEN buyer_id = ? THEN NOW() ELSE buyer_last_read_at END,
+             seller_deleted_at = CASE WHEN seller_id = ? THEN NOW(3) ELSE seller_deleted_at END,
+             seller_cleared_at = CASE WHEN seller_id = ? THEN NOW(3) ELSE seller_cleared_at END,
+             seller_cleared_message_id = CASE
+                 WHEN seller_id = ? THEN GREATEST(COALESCE(seller_cleared_message_id, 0), COALESCE(last_message_id, 0))
+                 ELSE seller_cleared_message_id
+             END,
+             seller_last_read_message_id = CASE
+                 WHEN seller_id = ? THEN GREATEST(COALESCE(seller_last_read_message_id, 0), COALESCE(last_message_id, 0))
+                 ELSE seller_last_read_message_id
+             END,
+             seller_last_read_at = CASE WHEN seller_id = ? THEN NOW() ELSE seller_last_read_at END
          WHERE id = ?`,
-        [userId, userId, conversationId]
+        [
+            userId,
+            userId,
+            userId,
+            userId,
+            userId,
+            userId,
+            userId,
+            userId,
+            userId,
+            userId,
+            conversationId,
+        ]
     );
     return result.affectedRows > 0;
 };
@@ -228,6 +264,22 @@ const buildConversationFilters = ({ userId, tab = 'all', search = '' }) => {
         );
         params.push(userId, pattern, pattern, pattern);
     }
+
+    // Hide empty conversations (no messages) and conversations whose entire history
+    // was cleared by this user. A conversation only appears once it has at least one
+    // message newer than the user's own clear timestamp (for them).
+    conditions.push(
+        `EXISTS (
+            SELECT 1
+            FROM messages vm
+            WHERE vm.conversation_id = c.id
+              AND vm.id > COALESCE(
+                  CASE WHEN c.buyer_id = ? THEN c.buyer_cleared_message_id ELSE c.seller_cleared_message_id END,
+                  0
+              )
+        )`
+    );
+    params.push(userId);
 
     return { whereClause: `WHERE ${conditions.join(' AND ')}`, params };
 };
@@ -316,10 +368,20 @@ export const getUnreadCountsMapModel = async (conversationIds, userId) => {
 export const getConversationSummaryCountsModel = async (userId) => {
     const [countRows] = await pool.query(
         `SELECT
-            COALESCE(SUM(CASE WHEN buyer_id = ? AND buyer_deleted_at IS NULL THEN 1 ELSE 0 END), 0) AS buying,
-            COALESCE(SUM(CASE WHEN seller_id = ? AND seller_deleted_at IS NULL THEN 1 ELSE 0 END), 0) AS selling
-         FROM conversations
-         WHERE buyer_id = ? OR seller_id = ?`,
+            COALESCE(SUM(CASE WHEN c.buyer_id = ? AND c.buyer_deleted_at IS NULL
+                AND EXISTS (
+                    SELECT 1 FROM messages m
+                    WHERE m.conversation_id = c.id
+                      AND m.id > COALESCE(c.buyer_cleared_message_id, 0)
+                ) THEN 1 ELSE 0 END), 0) AS buying,
+            COALESCE(SUM(CASE WHEN c.seller_id = ? AND c.seller_deleted_at IS NULL
+                AND EXISTS (
+                    SELECT 1 FROM messages m
+                    WHERE m.conversation_id = c.id
+                      AND m.id > COALESCE(c.seller_cleared_message_id, 0)
+                ) THEN 1 ELSE 0 END), 0) AS selling
+         FROM conversations c
+         WHERE c.buyer_id = ? OR c.seller_id = ?`,
         [userId, userId, userId, userId]
     );
 
@@ -363,20 +425,29 @@ const MESSAGE_COLUMNS = `
     created_at
 `;
 
-export const listMessagesModel = async (conversationId, { limit = 50, beforeId = null } = {}) => {
+export const listMessagesModel = async (
+    conversationId,
+    { limit = 50, beforeId = null, clearedAfterId = 0 } = {}
+) => {
     const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 50));
     const params = [conversationId];
-    let beforeClause = '';
+    let filterClause = '';
+
+    // Per-user clear cutoff: only messages newer than the id visible at clear time
+    if (clearedAfterId) {
+        filterClause += ' AND id > ?';
+        params.push(Number(clearedAfterId));
+    }
 
     if (beforeId) {
-        beforeClause = 'AND id < ?';
+        filterClause += ' AND id < ?';
         params.push(Number(beforeId));
     }
 
     const [rows] = await pool.query(
         `SELECT ${MESSAGE_COLUMNS}
          FROM messages
-         WHERE conversation_id = ? ${beforeClause}
+         WHERE conversation_id = ? ${filterClause}
          ORDER BY id DESC
          LIMIT ?`,
         [...params, limitNum + 1]

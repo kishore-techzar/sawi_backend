@@ -88,7 +88,7 @@ export const createMessageController = () => {
 
         /**
          * POST /api/v1/conversations/:id/messages
-         * Body: { text } or { type: 'image', image_url }
+         * Body: { text }
          */
         sendMessage: async (req, res, next) => {
             try {

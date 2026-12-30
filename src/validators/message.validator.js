@@ -40,32 +40,16 @@ export const sendMessageSchema = z
         text: optionalMessageText,
         message: optionalMessageText,
         body: optionalMessageText,
-        type: z.enum(['text', 'image']).optional(),
-        image_url: z.string().trim().min(1).max(500).optional(),
     })
-    .transform((data) => {
-        const text = data.text ?? data.message ?? data.body ?? null;
-        const type = data.type ?? (data.image_url && !text ? 'image' : 'text');
-        return {
-            type,
-            text,
-            image_url: data.image_url ?? null,
-        };
-    })
+    .transform((data) => ({
+        text: data.text ?? data.message ?? data.body ?? null,
+    }))
     .superRefine((data, ctx) => {
-        if (data.type === 'image') {
-            if (!data.image_url) {
-                ctx.addIssue({
-                    code: 'custom',
-                    path: ['image_url'],
-                    message: 'image_url is required for image messages',
-                });
-            }
-        } else if (!data.text) {
+        if (!data.text) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['text'],
-                message: 'Message text is required',
+                message: 'Message text is required (send images via POST /conversations/:id/messages/image)',
             });
         }
     });
